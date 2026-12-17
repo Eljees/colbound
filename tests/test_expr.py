@@ -2,9 +2,9 @@ import datetime
 import math
 from typing import TYPE_CHECKING, Final, Literal
 
-import typol as tp
+import colbound as cb
+from colbound.expr import AliasShape
 from packaging.version import Version
-from typol.expr import AliasShape
 
 import polars as pl
 
@@ -13,28 +13,28 @@ if TYPE_CHECKING:
     from ty_extensions._internal import TypeOf, is_assignable_to, is_equivalent_to
 
 
-class Int(tp.Shape):
-    value = tp.dimension(int)
+class Int(cb.Shape):
+    value = cb.dimension(int)
 
 
-class Float(tp.Shape):
-    value = tp.dimension(tp.FLOAT_64)
+class Float(cb.Shape):
+    value = cb.dimension(cb.FLOAT_64)
 
 
-class String(tp.Shape):
-    value = tp.dimension(str)
+class String(cb.Shape):
+    value = cb.dimension(str)
 
 
-class Person(tp.Shape):
-    name = tp.dimension(str)
-    date_of_birth = tp.dimension(datetime.date)
+class Person(cb.Shape):
+    name = cb.dimension(str)
+    date_of_birth = cb.dimension(datetime.date)
 
 
-def _single_col_df[S: tp.Shape, T](
-    dimension: tp.BoundDimension[S, T], *values: T | None
-) -> tp.DataFrame[S]:
-    return tp.DataFrame(
-        dimension.shape, [tp.Entry.of(dimension.set_or_null(v)) for v in values]
+def _single_col_df[S: cb.Shape, T](
+    dimension: cb.BoundDimension[S, T], *values: T | None
+) -> cb.DataFrame[S]:
+    return cb.DataFrame(
+        dimension.shape, [cb.Entry.of(dimension.set_or_null(v)) for v in values]
     )
 
 
@@ -93,12 +93,12 @@ def test_comparsions_as_operators() -> None:
 
     if TYPE_CHECKING:
         # Make sure `ty` doesn't introduce `& Unknown when dealing with literals in comparisons
-        static_assert(is_equivalent_to(TypeOf[Int.value > 3], tp.ExoExpr[Int, bool]))
-        static_assert(is_equivalent_to(TypeOf[Int.value < 3], tp.ExoExpr[Int, bool]))
-        static_assert(is_equivalent_to(TypeOf[Int.value == 3], tp.ExoExpr[Int, bool]))
-        static_assert(is_equivalent_to(TypeOf[Int.value != 3], tp.ExoExpr[Int, bool]))
-        static_assert(is_equivalent_to(TypeOf[Int.value >= 3], tp.ExoExpr[Int, bool]))
-        static_assert(is_equivalent_to(TypeOf[Int.value <= 3], tp.ExoExpr[Int, bool]))
+        static_assert(is_equivalent_to(TypeOf[Int.value > 3], cb.ExoExpr[Int, bool]))
+        static_assert(is_equivalent_to(TypeOf[Int.value < 3], cb.ExoExpr[Int, bool]))
+        static_assert(is_equivalent_to(TypeOf[Int.value == 3], cb.ExoExpr[Int, bool]))
+        static_assert(is_equivalent_to(TypeOf[Int.value != 3], cb.ExoExpr[Int, bool]))
+        static_assert(is_equivalent_to(TypeOf[Int.value >= 3], cb.ExoExpr[Int, bool]))
+        static_assert(is_equivalent_to(TypeOf[Int.value <= 3], cb.ExoExpr[Int, bool]))
 
     assert _FLOATS.filter(Float.value > math.pi).equals(
         _single_col_df(Float.value, 4.8, 4.0)
@@ -169,18 +169,18 @@ def test_abs() -> None:
 
 
 def test_lit() -> None:
-    assert _INTS.with_columns((tp.lit(5) + Int.value * 2).to(Int.value)).equals(
+    assert _INTS.with_columns((cb.lit(5) + Int.value * 2).to(Int.value)).equals(
         _single_col_df(Int.value, 7, 15, 9, 13, 11)
     )
     # Use a column name to make sure it doesn't pick that up
-    assert _STRS.with_columns((tp.lit("value") + String.value).to(String.value)).equals(
+    assert _STRS.with_columns((cb.lit("value") + String.value).to(String.value)).equals(
         _single_col_df(String.value, "valuespam", "valueeggs", "valuefoo", "valuebar")
     )
 
 
 def test_when() -> None:
     over_three_divide_by_two_otherwise_add_one = _INTS.with_columns(
-        tp.when(Int.value > 3).then(Int.value / 2).otherwise(Int.value + 1)
+        cb.when(Int.value > 3).then(Int.value / 2).otherwise(Int.value + 1)
     )
     assert over_three_divide_by_two_otherwise_add_one.equals(
         _single_col_df(Int.value, 2, 2, 3, 2, 4)
@@ -188,18 +188,18 @@ def test_when() -> None:
     if TYPE_CHECKING:
         static_assert(
             is_equivalent_to(
-                TypeOf[over_three_divide_by_two_otherwise_add_one], tp.DataFrame[Int]
+                TypeOf[over_three_divide_by_two_otherwise_add_one], cb.DataFrame[Int]
             )
         )
         static_assert(
             is_equivalent_to(
-                TypeOf[tp.when(Int.value > 3).then(Int.value).otherwise(-Int.value)],
-                tp.EndoExpr[Int, int],
+                TypeOf[cb.when(Int.value > 3).then(Int.value).otherwise(-Int.value)],
+                cb.EndoExpr[Int, int],
             )
         )
     # Use a column name to make sure it doesn't pick that up
     assert _STRS.with_columns(
-        tp.when(String.value.str.len_chars().gt(3)).then(String.value)
+        cb.when(String.value.str.len_chars().gt(3)).then(String.value)
     ).equals(_single_col_df(String.value, "spam", "eggs", None, None))
 
 
@@ -223,7 +223,7 @@ def test_str_functions() -> None:
         ["b", "r"],
     ]
     # Older Polars versions don't support splitting by regex
-    if Version(tp.expr.pl.__version__) >= Version("1.40"):
+    if Version(cb.expr.pl.__version__) >= Version("1.40"):
         assert _STRS[_STRS.s.value.str.split("[oa]", literal=False)].to_list() == [
             ["sp", "m"],
             ["eggs"],
@@ -266,7 +266,7 @@ def test_intersections() -> None:
     )
 
     class TwoStrings(String):
-        value2 = tp.dimension(str)
+        value2 = cb.dimension(str)
 
     # Intersecting with some subshape
     assert (TwoStrings & String).shape_meta().schema == pl.Schema(
@@ -284,24 +284,24 @@ def test_intersections() -> None:
 
 
 def test_date() -> None:
-    people = tp.DataFrame(
+    people = cb.DataFrame(
         Person,
         [
-            tp.Entry.of(
+            cb.Entry.of(
                 Person.name.set("William"),
                 Person.date_of_birth.set(datetime.date(1759, 8, 24)),
             ),
-            tp.Entry.of(
+            cb.Entry.of(
                 Person.name.set("Douglas"),
                 Person.date_of_birth.set(datetime.date(1952, 3, 11)),
             ),
         ],
     )
-    first_of_birth_year = tp.date(people.s.date_of_birth.dt.year(), 1, 1)
+    first_of_birth_year = cb.date(people.s.date_of_birth.dt.year(), 1, 1)
     if TYPE_CHECKING:
         static_assert(
             is_equivalent_to(
-                TypeOf[first_of_birth_year], tp.ExoExpr[Person, datetime.date]
+                TypeOf[first_of_birth_year], cb.ExoExpr[Person, datetime.date]
             )
         )
     first_of_birth_year = people[first_of_birth_year].to_list()
@@ -309,14 +309,14 @@ def test_date() -> None:
 
 
 def test_date_arithmetic() -> None:
-    people = tp.DataFrame(
+    people = cb.DataFrame(
         Person,
         [
-            tp.Entry.of(
+            cb.Entry.of(
                 Person.name.set("William"),
                 Person.date_of_birth.set(datetime.date(1759, 8, 24)),
             ),
-            tp.Entry.of(
+            cb.Entry.of(
                 Person.name.set("Douglas"),
                 Person.date_of_birth.set(datetime.date(1952, 3, 11)),
             ),
@@ -332,12 +332,12 @@ def test_date_arithmetic() -> None:
         datetime.timedelta(days=30) - people.s.date_of_birth  # ty: ignore[unsupported-operator]
         static_assert(
             is_assignable_to(
-                tp.EndoExpr[Person, datetime.date],
+                cb.EndoExpr[Person, datetime.date],
                 TypeOf[people.s.date_of_birth - datetime.timedelta(days=30)],
             )
         )
     with_turns_ten_on = people.with_columns(
-        tp.date(
+        cb.date(
             people.s.date_of_birth.dt.year() + 10,
             people.s.date_of_birth.dt.month(),
             people.s.date_of_birth.dt.day(),
@@ -379,7 +379,7 @@ def test_coalesce() -> None:
         static_assert(
             is_equivalent_to(
                 TypeOf[_INTS.s.value.null_when(_INTS.s.value > 3).coalesce(3)],
-                tp.EndoExpr[Int, int],
+                cb.EndoExpr[Int, int],
             )
         )
 

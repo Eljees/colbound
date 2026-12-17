@@ -1,23 +1,23 @@
 """
-Typol
------
+Colbound
+--------
 
 A typed wrapper around Polars, that allows static type enforcement of Polars code:
 
 ```python
-import typol as tp
+import colbound as cb
 
-class Account(tp.Shape):
-    name = tp.dimension(str)
-    website = tp.dimension(str)
-    account_age = tp.dimension(tp.UINT_8)
-    phone = tp.dimension(str)
+class Account(cb.Shape):
+    name = cb.dimension(str)
+    website = cb.dimension(str)
+    account_age = cb.dimension(cb.UINT_8)
+    phone = cb.dimension(str)
 
 
-class Contact(tp.Shape):
-    email = tp.dimension(str)
-    known_since = tp.dimension(tp.UINT_16)
-    phone = tp.dimension(str)
+class Contact(cb.Shape):
+    email = cb.dimension(str)
+    known_since = cb.dimension(cb.UINT_16)
+    phone = cb.dimension(str)
 
 
 accounts.with_columns(
@@ -32,7 +32,7 @@ contacts = accounts.transform(
     # a `Contact` dimension. All expression types are also checked to be `str`. All static checks
     (accounts.s.name + "@" + accounts.s.website).to(Contact.email),
     # Similar to the above, except with `int`s
-    (tp.lit(2026) - account.s.account_age).to(Contact.known_since),
+    (cb.lit(2026) - account.s.account_age).to(Contact.known_since),
     # `phone` is in both shapes so we can leave it alone
 )
 

@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import polars as pl
 
-from typol.types import EnumOf, Typeable, from_typeable
+from colbound.types import EnumOf, Typeable, from_typeable
 
 if TYPE_CHECKING:
-    from typol.expr import BoundDimension, BoundSeries, Shape
+    from colbound.expr import BoundDimension, BoundSeries, Shape
 
 
 @dataclasses.dataclass(frozen=True)
@@ -21,7 +21,7 @@ class Series[T]:
 
     def to[S: Shape](self, dimension: BoundDimension[S, T]) -> BoundSeries[S, T]:
         # Lazy import to avoid circular dependencies
-        from typol.expr import BoundSeries  # noqa: PLC0415,RUF100
+        from colbound.expr import BoundSeries  # noqa: PLC0415,RUF100
 
         return BoundSeries(self.data.alias(dimension.name).cast(dimension.ty.pl_ty))
 
@@ -140,7 +140,7 @@ class Series[T]:
 class LazySeries[T]:
     """
     Represents the values of a column, all of which have type `T`, for a lazy frame (not yet
-    realized). Typol needs this since it's annoying to have to create an intermediate shape for a
+    realized). Colbound needs this since it's annoying to have to create an intermediate shape for a
     single column of a lazy frame like Polars does, so we want to be able to represent these ad-hoc
     frames succinctly
     """

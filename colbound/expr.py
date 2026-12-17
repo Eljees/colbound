@@ -1,4 +1,4 @@
-"""Typed wrappers for expr and schema (shape) operations, the core of Typol"""
+"""Typed wrappers for expr and schema (shape) operations, the core of Colbound"""
 
 from __future__ import annotations
 
@@ -33,13 +33,21 @@ import polars.expr.whenthen
 from more_itertools import first
 from packaging.version import Version
 
-from typol.series import Series
-from typol.types import STRING, EnumOf, StructMapping, Type, Typeable, from_typeable, normalize_enum
+from colbound.series import Series
+from colbound.types import (
+    STRING,
+    EnumOf,
+    StructMapping,
+    Type,
+    Typeable,
+    from_typeable,
+    normalize_enum,
+)
 
 if TYPE_CHECKING:
     from ty_extensions import Intersection
 
-    from typol.row import Row
+    from colbound.row import Row
 
 type Value = (
     int
@@ -1103,7 +1111,7 @@ class StructExprNamespace[S: Shape, R: Shape, M: Shape]:
     ) -> Expr[S, Q, T]:
         """Apply a Python transformation on `Row`s to the structs in a column"""
         # TODO(racharm) Use PEP810 lazy imports with py315, needed to avoid circular import issues
-        from typol.row import Row  # noqa: PLC0415,RUF100
+        from colbound.row import Row  # noqa: PLC0415,RUF100
 
         return self.expr.map_to(lambda x: transform(Row.from_struct_mapping(x)), to)
 
@@ -1334,6 +1342,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         fill: ExoExpr[SA, _T] | _T | None = None,
         strategy: Literal["forward", "backward", "min", "max", "mean", "zero", "one"] | None = None,
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]:
+        """Replace nulls using a value, an expression, or a fill strategy."""
         return IntermediateExpr(
             self.expr.fill_null(_pl_expr(fill) if fill is not None else None, strategy)
         )
@@ -1341,7 +1350,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
     def backward_fill(self) -> Expr[_S_contra, _R_contra, _T]:
         """
         Fill nulls with the next non-null value, this is an alias for
-        [`fill_null(strategy="backward")][typol.expr.Expr.fill_null]
+        [`fill_null(strategy="backward")][colbound.expr.Expr.fill_null]
         """
         return IntermediateExpr(self.expr.backward_fill())
 
@@ -1371,8 +1380,8 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
 
         ```python
         class Name:
-            first = tp.dimension(str)
-            last = tp.dimension(str)
+            first = cb.dimension(str)
+            last = cb.dimension(str)
 
         names_with_lengths = names.with_columns(
             (names.s.first.str.len_chars() + names.s.last.len_chars()).alias("length")
@@ -2137,10 +2146,10 @@ class ColumnInitializer(Generic[_S_contra, _T]):
 class When(Generic[_S_contra]):
     """
     A condition that can be combined with a value using `then` and `otherwise` to construct a
-    conditional expression. Use `tp.when` rather than `When(...)` directly
+    conditional expression. Use `cb.when` rather than `When(...)` directly
 
     ```
-    tp.when(some_condition).then(if_true).otherwise(if_false)
+    cb.when(some_condition).then(if_true).otherwise(if_false)
     ```
     """
 
@@ -2207,7 +2216,7 @@ class PartialConditional(Expr[_S_contra, _R_contra, _T]):
 class ChainedWhen(Generic[_S_contra, _R_contra, _T]):
     """
     A chain of when statements representing an if/elif chain. Construct by starting with a
-    `tp.when(conds).then(if_true)`, and adding more `.when(else_cond).then(else_true)`s after
+    `cb.when(conds).then(if_true)`, and adding more `.when(else_cond).then(else_true)`s after
     """
 
     expr: polars.expr.whenthen.ChainedWhen
@@ -2305,7 +2314,7 @@ def row_index() -> MesoExpr[Shape, int]:
 
     ```
     # Polars equivalent: frame.with_row_index("line_number")
-    frame.with_column(tp.row_index().to(Report.line_number))
+    frame.with_column(cb.row_index().to(Report.line_number))
     ```
     """
     return int_range(length())
@@ -2368,7 +2377,7 @@ class Element[T](Shape):
 
 
 def element[T]() -> EndoExpr[Element[T], T]:
-    # Define this separately so type inference for tp.element isn't assumed to be `Any`
+    # Define this separately so type inference for cb.element isn't assumed to be `Any`
     return Element[T].element()
 
 
@@ -2382,7 +2391,7 @@ class Suffixed[S: Shape](Shape):
     To access dimensions of a suffixed shape, use the shape to transform the base shape, i.e.
 
     ```
-    my_shape = tp.DataFrame(...)
+    my_shape = cb.DataFrame(...)
     suffixed = my_shape.suffix()
     col_a = suffixed[suffixed.s(my_shape.s.a)]
     ```
@@ -2430,7 +2439,7 @@ def suffix[S: Shape](shape: type[S], suffix: str | None = None) -> type[Suffixed
     Create a modified shape where each column name is suffixed:
 
     ```py
-    suffixed = external_accounts.suffix(suff := tp.suffix(ExternalAccount))
+    suffixed = external_accounts.suffix(suff := cb.suffix(ExternalAccount))
     account_details = accounts.join(
         suffixed,
         Accounts.external_account_number.on(suff(ExternalAccounts.number))
@@ -2442,9 +2451,9 @@ def suffix[S: Shape](shape: type[S], suffix: str | None = None) -> type[Suffixed
     )
     ```
 
-    You do not need to use `tp.suffix` directly, you can instead rely on
-    [`DataFrame.suffix()`][typol.frame.DataFrame.suffix] and
-    [`LazyFrame.suffix()`][typol.lazy.LazyFrame.suffix]
+    You do not need to use `cb.suffix` directly, you can instead rely on
+    [`DataFrame.suffix()`][colbound.frame.DataFrame.suffix] and
+    [`LazyFrame.suffix()`][colbound.lazy.LazyFrame.suffix]
 
     Parameters
     ----------
@@ -2481,7 +2490,7 @@ class Projection(Generic[_S_contra, _P_invariant]):
         return IntermediateExpr(pl.struct(self.shape.shape_meta().datatypes.keys()))
 
     def dimensions(self) -> Iterator[BoundDimension[_S_contra, Any]]:
-        # We know this cast is safe as the way to construct a projection with tp.projection means
+        # We know this cast is safe as the way to construct a projection with cb.projection means
         # that `_S_contra` must be a subtype of `_P_invariant`
         return cast(Iterator[BoundDimension[_S_contra, Any]], self.shape.shape_meta().dimensions)
 
@@ -2498,9 +2507,9 @@ def projection[S: Shape](shape: type[S]) -> Projection[S, S]:
     Construct a projection of a shape out of a potentially wider shaped dataframe
 
     ```
-    accounts = tp.DataFrame(Account, ...)
+    accounts = cb.DataFrame(Account, ...)
     external_email = accounts.with_columns(
-        tp.projection(e := EmailDetails).struct()
+        cb.projection(e := EmailDetails).struct()
             .struct.map_rows_to(e.email + "@" + e.organization + ".com", e.email)
     )
     ```
@@ -2537,8 +2546,8 @@ def duration[S: Shape](
     Construct a duration, either from literals of column values
 
     ```
-    weeks = tp.duration(weeks=AccountingPeriod.week_count)
-    adjusted = Rate.date + tp.duration(days=Rate.adjustment_days, seconds=10)
+    weeks = cb.duration(weeks=AccountingPeriod.week_count)
+    adjusted = Rate.date + cb.duration(days=Rate.adjustment_days, seconds=10)
     ```
     """
     return IntermediateExpr(
@@ -2585,7 +2594,7 @@ def concat_list[S: Shape, A](
 ) -> MesoExpr[S, list[A]]:
     """
     Combine various list expressions into a single list. Also useful for constructing lists,
-    with `tp.concat_list([expr1, expr2])`
+    with `cb.concat_list([expr1, expr2])`
     """
     return IntermediateExpr(
         pl.concat_list(
@@ -2602,11 +2611,11 @@ def struct[S: Shape, M: Shape](*exprs: Expr[S, M, Any]) -> MesoExpr[S, StructMap
     Construct a struct expression from the underlying expressions:
 
     ```
-    tp.struct(Account.name.to(Login.account), tp.lit(0).to(Login.attempts))
+    cb.struct(Account.name.to(Login.account), cb.lit(0).to(Login.attempts))
     ```
 
     The above will create an expression that can be put into a column for
-    `tp.dimension(tp.struct_of(Login))`, or mapped with `.struct.map_rows_to(..., to)
+    `cb.dimension(cb.struct_of(Login))`, or mapped with `.struct.map_rows_to(..., to)
     """
     return IntermediateExpr(pl.struct(map(_pl_expr, exprs)))
 

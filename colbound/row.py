@@ -6,8 +6,8 @@ from typing import Any, cast, overload
 
 from more_itertools import first
 
-from typol.expr import BoundDimension, Initializer, Shape, StructMapping
-from typol.types import EnumOf
+from colbound.expr import BoundDimension, Initializer, Shape, StructMapping
+from colbound.types import EnumOf
 
 
 def _filter_nones(mapping: Mapping[str, Any]) -> Mapping[str, Any]:

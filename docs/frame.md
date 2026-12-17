@@ -1,5 +1,5 @@
 # Frames
 
-::: typol.frame
+::: colbound.frame
 
-::: typol.lazy
+::: colbound.lazy

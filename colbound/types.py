@@ -25,13 +25,13 @@ from polars.datatypes.classes import IntegerType as _PlIntegerType
 from polars.datatypes.classes import UnsignedIntegerType as _PlUnsignedIntegerType
 
 if TYPE_CHECKING:
-    from typol.expr import Expr, Intersection, NoShape, Shape
+    from colbound.expr import Expr, Intersection, NoShape, Shape
 
 
 @dataclasses.dataclass(frozen=True)
 class Type[T]:
     """
-    A representation of a Polars type for Typol that allows it to track the associated Python type.
+    A representation of a Polars type for Colbound that allows it to track the associated Python type.
     This is tracked as a type parameter to allow constructing typed expressions, but also reified
     to allow any transformations that might be needed (such as with enums)
     """
@@ -42,7 +42,7 @@ class Type[T]:
     def __call__(self, value: T) -> Expr[Any, NoShape, T]:
         """Create a literal value cast into this type, i.e. `FLOAT_32(5)` will be a f32"""
         # Avoid rescursive imports by lazily importing expr
-        from typol.expr import lit  # noqa: PLC0415,RUF100
+        from colbound.expr import lit  # noqa: PLC0415,RUF100
 
         return lit(value).cast(self)
 
@@ -52,8 +52,8 @@ type Typeable[T] = Type[T] | type[T]
 
 def from_typeable[T](t: Typeable[T]) -> Type[T]:
     """
-    Normalize anything allowed to be the type of a column, either a Python or Typol type, into a
-    Typol type
+    Normalize anything allowed to be the type of a column, either a Python or Colbound type, into a
+    Colbound type
     """
     if isinstance(t, Type):
         return t
@@ -126,7 +126,7 @@ def struct_of[M: Shape](ty: type[M]) -> Type[StructMapping[M]]:
 
 
 class DecimalType(Type[Decimal]):
-    """A Typol `Type` with specializations for handling `pl.Decimal`"""
+    """A Colbound `Type` with specializations for handling `pl.Decimal`"""
 
     pl_ty: pl.Decimal
 

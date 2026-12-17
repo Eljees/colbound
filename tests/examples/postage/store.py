@@ -7,7 +7,7 @@ from collections.abc import Collection
 from enum import Enum
 from typing import Any
 
-import typol as tp
+import colbound as cb
 
 
 class CustomerRelationship(Enum):
@@ -42,9 +42,9 @@ class ClientRateQuery(ScheduleQuery):
     client: Collection[str] | None = None
 
 
-def _explode_nulls_over[S: tp.Shape, E: Enum](
-    dimension: tp.BoundDimension[S, E], enum: Collection[E], *key: tp.ExoExpr[S, Any]
-) -> tp.Explosion[S, S, E]:
+def _explode_nulls_over[S: cb.Shape, E: Enum](
+    dimension: cb.BoundDimension[S, E], enum: Collection[E], *key: cb.ExoExpr[S, Any]
+) -> cb.Explosion[S, S, E]:
     """
     Explode any rows with null values into all the remaining values that haven't been explcitly
     set, over the search key. In the following example, one row is defined with a `null`
@@ -74,24 +74,24 @@ def _explode_nulls_over[S: tp.Shape, E: Enum](
     # getting caught in various string and integer representations of categorical. Instead, we
     # normalise to the value representation so we can do normal operations, and then cast back at
     # the end
-    ty: tp.Type = tp.UINT_8 if dimension.ty.pl_ty.is_integer() else tp.STRING
+    ty: cb.Type = cb.UINT_8 if dimension.ty.pl_ty.is_integer() else cb.STRING
     expr = dimension.cast_out(ty)
 
     base = (
-        tp.when(expr.is_not_null())
+        cb.when(expr.is_not_null())
         # If we have a set value for this row, just put it into a list
-        .then(tp.concat_list(expr.cast_out(ty)))
+        .then(cb.concat_list(expr.cast_out(ty)))
     )
 
     remaining_values = (
-        tp.lit(list(enum))
-        .cast_out(tp.list_of(ty))
+        cb.lit(list(enum))
+        .cast_out(cb.list_of(ty))
         .list.set_difference(expr.over(*key, mapping_strategy="join"))
     )
 
     # If we don't have a set value for this row, check if there are any conflicts (i.e.
     # if there are any rows with set values for this key)
-    others_in_key_have_values: tp.Expr[S, tp.expr.NoShape, bool] = (
+    others_in_key_have_values: cb.Expr[S, cb.expr.NoShape, bool] = (
         expr.count().over(*key, mapping_strategy="join").gt(0)
     )
     null_exploded = base.when(others_in_key_have_values).then(
@@ -100,43 +100,43 @@ def _explode_nulls_over[S: tp.Shape, E: Enum](
         # Otherwise this is left null, as we can freely match on any still without causing
         # conflicts
     )
-    return null_exploded.cast_out(tp.list_of(dimension.ty)).list.explode_to(dimension)
+    return null_exploded.cast_out(cb.list_of(dimension.ty)).list.explode_to(dimension)
 
 
-DECIMAL = tp.decimal(38, 8)
+DECIMAL = cb.decimal(38, 8)
 
 
-class ScheduleRate(tp.Shape):
-    start = tp.dimension(datetime.date)
-    end = tp.dimension(datetime.date)
-    origin = tp.dimension(str)
-    destination = tp.dimension(str)
-    relationship = tp.dimension(CustomerRelationship)
-    rate = tp.dimension(DECIMAL)
+class ScheduleRate(cb.Shape):
+    start = cb.dimension(datetime.date)
+    end = cb.dimension(datetime.date)
+    origin = cb.dimension(str)
+    destination = cb.dimension(str)
+    relationship = cb.dimension(CustomerRelationship)
+    rate = cb.dimension(DECIMAL)
 
 
-class NegotiatedDiscount(tp.Shape):
-    date = tp.dimension(datetime.date)
-    origin = tp.dimension(str)
-    destination = tp.dimension(str)
-    client = tp.dimension(str)
-    discount = tp.dimension(DECIMAL)
+class NegotiatedDiscount(cb.Shape):
+    date = cb.dimension(datetime.date)
+    origin = cb.dimension(str)
+    destination = cb.dimension(str)
+    client = cb.dimension(str)
+    discount = cb.dimension(DECIMAL)
 
 
 class PostageRate(ScheduleRate):
-    client = tp.dimension(str)
+    client = cb.dimension(str)
 
 
 class PostageRateStore(ABC):
     @abstractmethod
-    def schedule(self, query: ScheduleQuery) -> tp.DataFrame[ScheduleRate]: ...
+    def schedule(self, query: ScheduleQuery) -> cb.DataFrame[ScheduleRate]: ...
 
     @abstractmethod
     def negotiated_discounts(
         self, query: ClientRateQuery
-    ) -> tp.DataFrame[NegotiatedDiscount]: ...
+    ) -> cb.DataFrame[NegotiatedDiscount]: ...
 
-    def rates(self, query: ClientRateQuery) -> tp.DataFrame[PostageRate]:
+    def rates(self, query: ClientRateQuery) -> cb.DataFrame[PostageRate]:
         """
         Return a full rates table for a given query, combining the schedule and negotiated
         discounts
@@ -145,9 +145,9 @@ class PostageRateStore(ABC):
         # Expand the schedule to be one line for each day of the week, to pair against
         # benchmarks whilst only including days that this rate is valid for
         schedule = schedule.explode(
-            tp.date_ranges(
-                tp.max_horizontal(query.start, schedule.s.start),
-                tp.min_horizontal(query.end, schedule.s.end),
+            cb.date_ranges(
+                cb.max_horizontal(query.start, schedule.s.start),
+                cb.min_horizontal(query.end, schedule.s.end),
             ).list.explode_to(schedule.s.end)
         ).with_columns(schedule.s.end.to(schedule.s.start))
 
@@ -177,7 +177,7 @@ class PostageRateStore(ABC):
             (ScheduleRate & NegotiatedDiscount).destination.on(),
         ).transform(
             PostageRate,
-            (ScheduleRate.rate * (tp.lit(1) - NegotiatedDiscount.discount)).to(
+            (ScheduleRate.rate * (cb.lit(1) - NegotiatedDiscount.discount)).to(
                 PostageRate.rate
             ),
         )

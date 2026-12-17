@@ -1,20 +1,20 @@
-import typol as tp
+import colbound as cb
 
 import polars as pl
 
 
-class Int(tp.Shape):
-    integer = tp.dimension(int)
+class Int(cb.Shape):
+    integer = cb.dimension(int)
 
 
 class IntAndStr(Int):
-    string = tp.dimension(str)
+    string = cb.dimension(str)
 
 
 def test_series_into_frame() -> None:
-    ints = tp.DataFrame(Int, (Int.integer.set_all([1, 2, 3]),))
+    ints = cb.DataFrame(Int, (Int.integer.set_all([1, 2, 3]),))
     ints_and_strs = ints.transform(
-        IntAndStr, tp.Series(pl.Series(list("abc"))).to(IntAndStr.string)
+        IntAndStr, cb.Series(pl.Series(list("abc"))).to(IntAndStr.string)
     )
     assert ints_and_strs.to_dicts() == [
         {

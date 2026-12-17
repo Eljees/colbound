@@ -4,7 +4,7 @@ Use Polars' DataFrame tests to check compatibility
 source: https://github.com/pola-rs/polars/blob/main/py-polars/tests/unit/dataframe/test_df.py
 
 This has been modified to:
- - Use typol, and thus remove flexible shape tests
+ - Use colbound, and thus remove flexible shape tests
  - Exclude tests based on Polars internals, or cross-comptability with direct numpy/pyarrow types
  - Some tests have not been converted and have been ommitted
 """
@@ -17,8 +17,8 @@ from datetime import date, datetime, timedelta
 from io import BytesIO
 from typing import TYPE_CHECKING, Any
 
+import colbound as cb
 import pytest
-import typol as tp
 from packaging.version import Version
 from polars.exceptions import ColumnNotFoundError
 from polars.testing import assert_frame_equal, assert_series_equal
@@ -29,30 +29,30 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 
-class IntInt(tp.Shape):
-    a = tp.dimension(int)
-    b = tp.dimension(int)
+class IntInt(cb.Shape):
+    a = cb.dimension(int)
+    b = cb.dimension(int)
 
 
 @pytest.mark.parametrize("input", [None, (), [], {}])
 def test_init_empty(input: Collection | None) -> None:
     # test various flavours of empty init
-    df = tp.DataFrame(IntInt, input)
+    df = cb.DataFrame(IntInt, input)
     assert df.is_empty()
 
 
-class IntFloatStr(tp.Shape):
-    a = tp.dimension(int)
-    b = tp.dimension(float)
-    c = tp.dimension(str)
+class IntFloatStr(cb.Shape):
+    a = cb.dimension(int)
+    b = cb.dimension(float)
+    c = cb.dimension(str)
 
 
-class OtherShape(tp.Shape):
-    other_column = tp.dimension(int)
+class OtherShape(cb.Shape):
+    other_column = cb.dimension(int)
 
 
 def test_column_selection() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         ifs := IntFloatStr,
         (
             ifs.a.set_all([1, 2, 3]),
@@ -71,11 +71,11 @@ def test_column_selection() -> None:
 
 
 def test_mixed_sequence_selection() -> None:
-    df = tp.DataFrame(IntInt, (IntInt.a.set_all([1, 2]), IntInt.b.set_all([3, 4])))
+    df = cb.DataFrame(IntInt, (IntInt.a.set_all([1, 2]), IntInt.b.set_all([3, 4])))
     result = df.transform(
-        ifs := IntFloatStr, IntInt.b.cast_out(float).to(ifs.b), tp.lit("c").to(ifs.c)
+        ifs := IntFloatStr, IntInt.b.cast_out(float).to(ifs.b), cb.lit("c").to(ifs.c)
     )
-    expected = tp.DataFrame(
+    expected = cb.DataFrame(
         ifs := IntFloatStr,
         (ifs.a.set_all([1, 2]), ifs.b.set_all([3, 4]), ifs.c.set_all(["c", "c"])),
     )
@@ -83,22 +83,22 @@ def test_mixed_sequence_selection() -> None:
 
 
 def test_sort() -> None:
-    df = tp.DataFrame(i := IntInt, (i.a.set_all([2, 1, 3]), i.b.set_all([1, 2, 3])))
-    expected = tp.DataFrame(
+    df = cb.DataFrame(i := IntInt, (i.a.set_all([2, 1, 3]), i.b.set_all([1, 2, 3])))
+    expected = cb.DataFrame(
         i := IntInt, (i.a.set_all([1, 2, 3]), i.b.set_all([2, 1, 3]))
     )
     assert_frame_equal(df.sort(IntInt.a).dataframe, expected.dataframe)
     assert_frame_equal(df.sort(IntInt.a, IntInt.b).dataframe, expected.dataframe)
 
 
-class IntStr(tp.Shape):
-    A = tp.dimension(int)
-    B = tp.dimension(str)
+class IntStr(cb.Shape):
+    A = cb.dimension(int)
+    B = cb.dimension(str)
 
 
 def test_sort_maintain_order() -> None:
     l1 = (
-        tp.LazyFrame(
+        cb.LazyFrame(
             s := IntStr, (s.A.set_all([1] * 4), s.B.set_all(["A", "B", "C", "D"]))
         )
         .sort(s.A, maintain_order=True)
@@ -107,7 +107,7 @@ def test_sort_maintain_order() -> None:
         .to_list()
     )
     l2 = (
-        tp.LazyFrame(
+        cb.LazyFrame(
             s := IntStr, (s.A.set_all([1] * 4), s.B.set_all(["A", "B", "C", "D"]))
         )
         .sort(s.A)
@@ -121,7 +121,7 @@ def test_sort_maintain_order() -> None:
 @pytest.mark.parametrize("nulls_last", [False, True], ids=["nulls_first", "nulls_last"])
 def test_sort_maintain_order_descending_repeated_nulls(nulls_last: bool) -> None:
     got = (
-        tp.LazyFrame(
+        cb.LazyFrame(
             i := IntInt,
             (i.a.set_or_null_all([None, -1, 1, 1, None]), i.b.set_all([1, 2, 3, 4, 5])),
         )
@@ -129,12 +129,12 @@ def test_sort_maintain_order_descending_repeated_nulls(nulls_last: bool) -> None
         .collect()
     )
     if nulls_last:
-        expect = tp.DataFrame(
+        expect = cb.DataFrame(
             i := IntInt,
             (i.a.set_or_null_all([1, 1, -1, None, None]), i.b.set_all([3, 4, 2, 1, 5])),
         )
     else:
-        expect = tp.DataFrame(
+        expect = cb.DataFrame(
             i := IntInt,
             (i.a.set_or_null_all([None, None, 1, 1, -1]), i.b.set_all([1, 5, 3, 4, 2])),
         )
@@ -142,38 +142,38 @@ def test_sort_maintain_order_descending_repeated_nulls(nulls_last: bool) -> None
 
 
 def test_assignment() -> None:
-    df = tp.DataFrame(i := IntInt, (i.a.set_all([1, 2, 3]), i.b.set_all([2, 3, 4])))
+    df = cb.DataFrame(i := IntInt, (i.a.set_all([1, 2, 3]), i.b.set_all([2, 3, 4])))
     df = df.with_columns(IntInt.a.to(IntInt.a))
     # make sure that assignment does not change column order
     assert df.dataframe.columns == ["a", "b"]
     df = df.with_columns(
-        tp.when(IntInt.a.gt(1)).then(9).otherwise(IntInt.a).to(IntInt.a)
+        cb.when(IntInt.a.gt(1)).then(9).otherwise(IntInt.a).to(IntInt.a)
     )
     assert df[IntInt.a].to_list() == [1, 9, 9]
 
 
 def test_gather_every() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         IntStr, (IntStr.A.set_all([1, 2, 3, 4]), IntStr.B.set_all(["w", "x", "y", "z"]))
     )
-    expected_df = tp.DataFrame(
+    expected_df = cb.DataFrame(
         IntStr, (IntStr.A.set_all([1, 3]), IntStr.B.set_all(["w", "y"]))
     )
     assert_frame_equal(expected_df.dataframe, df.gather_every(2).dataframe)
 
-    expected_df = tp.DataFrame(
+    expected_df = cb.DataFrame(
         IntStr, (IntStr.A.set_all([2, 4]), IntStr.B.set_all(["x", "z"]))
     )
     assert_frame_equal(expected_df.dataframe, df.gather_every(2, offset=1).dataframe)
 
 
-class IntStrs(tp.Shape):
-    g = tp.dimension(int)
-    a = tp.dimension(tp.list_of(str))
+class IntStrs(cb.Shape):
+    g = cb.dimension(int)
+    a = cb.dimension(cb.list_of(str))
 
 
 def test_gather_every_agg() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         IntStr,
         (
             IntStr.A.set_all([1, 1, 1, 2, 2, 2]),
@@ -183,7 +183,7 @@ def test_gather_every_agg() -> None:
     out = df.agg_transform(
         iss := IntStrs, IntStr.A.to(iss.g), IntStr.B.gather_every(2).to(iss.a)
     )
-    expected = tp.DataFrame(
+    expected = cb.DataFrame(
         IntStrs,
         (IntStrs.g.set_all([1, 2]), IntStrs.a.set_all([["a", "c"], ["d", "f"]])),
     )
@@ -191,11 +191,11 @@ def test_gather_every_agg() -> None:
 
 
 def test_pipe() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         i := IntInt, (i.a.set_all([1, 2, 3]), i.b.set_or_null_all([6, None, 8]))
     )
 
-    def _multiply(data: tp.DataFrame[IntInt], mul: int) -> tp.DataFrame[IntInt]:
+    def _multiply(data: cb.DataFrame[IntInt], mul: int) -> cb.DataFrame[IntInt]:
         return data.with_columns(data.s.a * mul, data.s.b * mul)
 
     result = df.pipe(_multiply, mul=3)
@@ -203,13 +203,13 @@ def test_pipe() -> None:
     assert_frame_equal(result.dataframe, df.dataframe * 3)
 
 
-class IntsStr(tp.Shape):
-    nrs = tp.dimension(tp.list_of(int))
-    letters = tp.dimension(str)
+class IntsStr(cb.Shape):
+    nrs = cb.dimension(cb.list_of(int))
+    letters = cb.dimension(str)
 
 
 def test_explode() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         iss := IntsStr,
         (iss.letters.set_all(["c", "a"]), iss.nrs.set_all([[1, 2], [1, 3]])),
     )
@@ -220,20 +220,20 @@ def test_explode() -> None:
     assert out[IntStr.A].to_list() == [1, 2, 1, 3]
 
 
-class SixCols(tp.Shape):
-    a = tp.dimension(int)
-    b = tp.dimension(int)
-    c = tp.dimension(int)
-    d = tp.dimension(int)
-    e = tp.dimension(int)
-    f = tp.dimension(int)
+class SixCols(cb.Shape):
+    a = cb.dimension(int)
+    b = cb.dimension(int)
+    c = cb.dimension(int)
+    d = cb.dimension(int)
+    e = cb.dimension(int)
+    f = cb.dimension(int)
 
 
 def test_file_buffer() -> None:
     f = BytesIO()
     f.write(b"1,2,3,4,5,6\n7,8,9,10,11,12")
     f.seek(0)
-    df = tp.DataFrame.read_csv(SixCols, f, has_header=False)
+    df = cb.DataFrame.read_csv(SixCols, f, has_header=False)
     assert df.dataframe.shape == (2, 6)
 
 
@@ -241,16 +241,16 @@ def test_file_buffer_has_header() -> None:
     f = BytesIO()
     f.write(b"A,B,C,d,e,f\n1,2,3,4,5,6\n7,8,9,10,11,12")
     f.seek(0)
-    df = tp.DataFrame.read_csv(SixCols, f)
+    df = cb.DataFrame.read_csv(SixCols, f)
     assert df.dataframe.shape == (2, 6)
 
 
 def test_shift() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         i := IntStr, (i.B.set_all(["a", "b", "c"]), i.A.set_all([1, 3, 5]))
     )
     a = df.shift(1)
-    b = tp.DataFrame(
+    b = cb.DataFrame(
         i := IntStr,
         (i.B.set_or_null_all([None, "a", "b"]), i.A.set_or_null_all([None, 1, 3])),
     )
@@ -258,48 +258,48 @@ def test_shift() -> None:
 
 
 def test_is_null_is_not_null() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         i := IntInt, (i.a.set_or_null_all([1, 2, None]), i.b.set_or_null_all([1, 2, 3]))
     )
     assert df[i.a.is_null()].to_list() == [False, False, True]
     assert df[i.a.is_not_null()].to_list() == [True, True, False]
 
 
-class AFloat(tp.Shape):
-    nrs = tp.dimension(tp.FLOAT_64)
+class AFloat(cb.Shape):
+    nrs = cb.dimension(cb.FLOAT_64)
 
 
 def test_is_nan_is_not_nan() -> None:
-    df = tp.DataFrame(f := AFloat, (f.nrs.set_all([1, 2, float("nan")]),))
+    df = cb.DataFrame(f := AFloat, (f.nrs.set_all([1, 2, float("nan")]),))
     assert df[AFloat.nrs.is_nan()].to_list() == [False, False, True]
     assert df[AFloat.nrs.is_not_nan()].to_list() == [True, True, False]
 
 
 def test_is_finite_is_nan() -> None:
-    df = tp.DataFrame(f := AFloat, (f.nrs.set_all([1, 2, float("inf")]),))
+    df = cb.DataFrame(f := AFloat, (f.nrs.set_all([1, 2, float("inf")]),))
     assert df[AFloat.nrs.is_infinite()].to_list() == [False, False, True]
     assert df[AFloat.nrs.is_finite()].to_list() == [True, True, False]
 
 
 def test_is_finite_is_infinite_null_series() -> None:
-    df = tp.DataFrame(f := AFloat, (f.nrs.set_or_null_all([None, None, None]),))
+    df = cb.DataFrame(f := AFloat, (f.nrs.set_or_null_all([None, None, None]),))
     assert df[AFloat.nrs.is_infinite()].to_list() == [None, None, None]
     assert df[AFloat.nrs.is_finite()].to_list() == [None, None, None]
 
 
 def test_is_nan_null_series() -> None:
-    df = tp.DataFrame(f := AFloat, (f.nrs.set_or_null_all([None, None, None]),))
+    df = cb.DataFrame(f := AFloat, (f.nrs.set_or_null_all([None, None, None]),))
     assert df[AFloat.nrs.is_nan()].to_list() == [None, None, None]
 
 
 def test_len() -> None:
-    df = tp.DataFrame(f := AFloat, (f.nrs.set_all([1, 2, 3]),))
+    df = cb.DataFrame(f := AFloat, (f.nrs.set_all([1, 2, 3]),))
     assert df[AFloat.nrs.len()].first() == 3
-    assert len(tp.DataFrame(IntInt)) == 0
+    assert len(cb.DataFrame(IntInt)) == 0
 
 
 def test_multiple_column_sort() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         ifs := IntFloatStr,
         (
             ifs.c.set_all(["foo", "bar", "2"]),
@@ -311,7 +311,7 @@ def test_multiple_column_sort() -> None:
     assert list(out[IntFloatStr.b]) == [2.0, 1.0, 3.0]
     assert list(out[IntFloatStr.a]) == [2, 2, 3]
 
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         i := IntStr, (i.A.set_all(range(1, 4)), i.B.set_all(["a", "a", "b"]))
     )
 
@@ -329,22 +329,22 @@ def test_multiple_column_sort() -> None:
     )
 
 
-class FloatIntBoolDate(tp.Shape):
-    a = tp.dimension(float)
-    b = tp.dimension(int)
-    c = tp.dimension(bool)
-    d = tp.dimension(date)
+class FloatIntBoolDate(cb.Shape):
+    a = cb.dimension(float)
+    b = cb.dimension(int)
+    c = cb.dimension(bool)
+    d = cb.dimension(date)
 
 
-class FloatFloatBoolDatetime(tp.Shape):
-    a = tp.dimension(float)
-    b = tp.dimension(tp.FLOAT_32)
-    c = tp.dimension(tp.STRING)
-    d = tp.dimension(tp.datetime("ms"))
+class FloatFloatBoolDatetime(cb.Shape):
+    a = cb.dimension(float)
+    b = cb.dimension(cb.FLOAT_32)
+    c = cb.dimension(cb.STRING)
+    d = cb.dimension(cb.datetime("ms"))
 
 
 def test_cast_frame() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         s := FloatIntBoolDate,
         (
             s.a.set_or_null_all([1.0, 2.5, 3.0]),
@@ -363,14 +363,14 @@ def test_cast_frame() -> None:
     }
 
 
-class DatetimeTriplet(tp.Shape):
-    a = tp.dimension(datetime)
-    b = tp.dimension(datetime)
-    c = tp.dimension(datetime)
+class DatetimeTriplet(cb.Shape):
+    a = cb.dimension(datetime)
+    b = cb.dimension(datetime)
+    c = cb.dimension(datetime)
 
 
 def test_duration_arithmetic() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         d := DatetimeTriplet,
         (
             d.a.set_all([datetime(2022, 1, 1, 0, 0, 0), datetime(2022, 1, 2, 0, 0, 0)]),
@@ -378,8 +378,8 @@ def test_duration_arithmetic() -> None:
             d.c.set_or_null_all([None] * 2),
         ),
     )
-    d1 = tp.duration(days=3, microseconds=987000)
-    d2 = tp.duration(days=6, milliseconds=987)
+    d1 = cb.duration(days=3, microseconds=987000)
+    d2 = cb.duration(days=6, milliseconds=987)
 
     assert_frame_equal(
         df.with_columns((df.s.a + d1).to(d.b), (df.s.a + d2).to(d.c)).dataframe,
@@ -401,62 +401,62 @@ def test_duration_arithmetic() -> None:
 
 def test_assign() -> None:
     # check if can assign in case of a single column
-    df = tp.DataFrame(f := AFloat, (f.nrs.set_all([1, 2, 3]),))
+    df = cb.DataFrame(f := AFloat, (f.nrs.set_all([1, 2, 3]),))
     # test if we can assign in case of single column
     df = df.with_columns(df.s.nrs * 2)
     assert list(df[df.s.nrs]) == [2, 4, 6]
 
 
-class IntFloat(tp.Shape):
-    ints = tp.dimension(int)
-    floats = tp.dimension(float)
+class IntFloat(cb.Shape):
+    ints = cb.dimension(int)
+    floats = cb.dimension(float)
 
 
 def test_arg_sort_by() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         s := IntFloat,
         (s.ints.set_or_null_all([1, None, 2]), s.floats.set_all([1.0, 1.2, 1.1])),
     )
-    idx = df[tp.arg_sort_by(df.s.ints, df.s.floats, descending=[False, True])]
+    idx = df[cb.arg_sort_by(df.s.ints, df.s.floats, descending=[False, True])]
     assert idx.to_list() == [1, 0, 2]
 
-    idx = df[tp.arg_sort_by(df.s.ints, df.s.floats, descending=False)]
+    idx = df[cb.arg_sort_by(df.s.ints, df.s.floats, descending=False)]
     assert idx.to_list() == [1, 0, 2]
 
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         i := IntInt, (i.a.set_all([0, 0, 0, 1, 1, 2]), i.b.set_all([9, 9, 8, 7, 6, 6]))
     )
     for expr, expected in (
-        (tp.arg_sort_by(IntInt.a, IntInt.b), [2, 0, 1, 4, 3, 5]),
+        (cb.arg_sort_by(IntInt.a, IntInt.b), [2, 0, 1, 4, 3, 5]),
         (
-            tp.arg_sort_by(IntInt.a, IntInt.b, descending=[True, True]),
+            cb.arg_sort_by(IntInt.a, IntInt.b, descending=[True, True]),
             [5, 3, 4, 0, 1, 2],
         ),
         (
-            tp.arg_sort_by(IntInt.a, IntInt.b, descending=[True, False]),
+            cb.arg_sort_by(IntInt.a, IntInt.b, descending=[True, False]),
             [5, 4, 3, 2, 0, 1],
         ),
         (
-            tp.arg_sort_by(IntInt.a, IntInt.b, descending=[False, True]),
+            cb.arg_sort_by(IntInt.a, IntInt.b, descending=[False, True]),
             [0, 1, 2, 3, 4, 5],
         ),
     ):
         assert df[expr].to_list() == expected
 
 
-class FloatIntStrDatetime(tp.Shape):
-    a = tp.dimension(tp.FLOAT_64)
-    b = tp.dimension(tp.INT_8)
-    c = tp.dimension(str)
-    d = tp.dimension(tp.datetime("ns"))
+class FloatIntStrDatetime(cb.Shape):
+    a = cb.dimension(cb.FLOAT_64)
+    b = cb.dimension(cb.INT_8)
+    c = cb.dimension(str)
+    d = cb.dimension(cb.datetime("ns"))
 
 
 class FloatIntStrDatetimeFloat(FloatIntStrDatetime):
-    e = tp.dimension(tp.FLOAT_32)
+    e = cb.dimension(cb.FLOAT_32)
 
 
 def test_literal_series() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         s := FloatIntStrDatetime,
         (
             s.a.set_all([21.7, 21.8, 21]),
@@ -471,7 +471,7 @@ def test_literal_series() -> None:
         df.lazy()
         .transform(
             fisdf := FloatIntStrDatetimeFloat,
-            tp.Series(pl.Series("nrs", [2, 1, 3], pl.Int32)).to(fisdf.e),
+            cb.Series(pl.Series("nrs", [2, 1, 3], pl.Int32)).to(fisdf.e),
         )
         .collect()
     )
@@ -502,7 +502,7 @@ def test_literal_series() -> None:
 
 
 def test_write_csv() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         ifs := IntFloatStr,
         (
             ifs.a.set_all([1, 2, 3, 4, 5]),
@@ -524,18 +524,18 @@ def test_write_csv() -> None:
     assert s == expected
 
 
-class StrThreeInts(tp.Shape):
-    a = tp.dimension(str)
-    b = tp.dimension(int)
-    c = tp.dimension(int)
-    d = tp.dimension(int)
+class StrThreeInts(cb.Shape):
+    a = cb.dimension(str)
+    b = cb.dimension(int)
+    c = cb.dimension(int)
+    d = cb.dimension(int)
 
 
-class FourInts(tp.Shape):  # There are five ints
-    a = tp.dimension(int)
-    b = tp.dimension(int)
-    c = tp.dimension(int)
-    d = tp.dimension(int)
+class FourInts(cb.Shape):  # There are five ints
+    a = cb.dimension(int)
+    b = cb.dimension(int)
+    c = cb.dimension(int)
+    d = cb.dimension(int)
 
 
 def test_from_generator_or_iterable() -> None:
@@ -561,19 +561,19 @@ def test_from_generator_or_iterable() -> None:
 
     # check init from column-oriented generator
     assert_frame_equal(
-        tp.DataFrame(FourInts, gen(4, converter=int), orient="col").dataframe,
-        tp.DataFrame(
+        cb.DataFrame(FourInts, gen(4, converter=int), orient="col").dataframe,
+        cb.DataFrame(
             FourInts,
             [(0, 0, 1, 1), (1, 1, 2, 3), (2, 2, 4, 9), (3, 3, 8, 27)],
             orient="col",
         ).dataframe,
     )
     # check init from row-oriented generators (more common)
-    expected = tp.DataFrame(StrThreeInts, list(gen(4, str)), orient="row")
+    expected = cb.DataFrame(StrThreeInts, list(gen(4, str)), orient="row")
     for generated_frame in (
-        tp.DataFrame(StrThreeInts, gen(4, str)),
-        tp.DataFrame(StrThreeInts, Rows(4, str)),
-        tp.DataFrame(StrThreeInts, (x for x in Rows(4, str))),
+        cb.DataFrame(StrThreeInts, gen(4, str)),
+        cb.DataFrame(StrThreeInts, Rows(4, str)),
+        cb.DataFrame(StrThreeInts, (x for x in Rows(4, str))),
     ):
         assert_frame_equal(expected.dataframe, generated_frame.dataframe)
         assert generated_frame.dataframe.schema == {
@@ -585,24 +585,24 @@ def test_from_generator_or_iterable() -> None:
 
     # empty iterator
     assert_frame_equal(
-        tp.DataFrame(FourInts, gen(0, int)).dataframe, tp.DataFrame(FourInts).dataframe
+        cb.DataFrame(FourInts, gen(0, int)).dataframe, cb.DataFrame(FourInts).dataframe
     )
 
     # named dictionaries
     assert_frame_equal(
-        tp.DataFrame(FourInts, gen_named(1)).dataframe,
+        cb.DataFrame(FourInts, gen_named(1)).dataframe,
         pl.DataFrame([{"a": 0, "b": 0, "c": 1, "d": 1}]),
     )
 
 
-class SensorData(tp.Shape):
-    sensor = tp.dimension(str)
-    datetime = tp.dimension(tp.DATETIME)
-    value = tp.dimension(int)
+class SensorData(cb.Shape):
+    sensor = cb.dimension(str)
+    datetime = cb.dimension(cb.DATETIME)
+    value = cb.dimension(int)
 
 
 def test_join_dates() -> None:
-    dts_in = tp.datetime_range(
+    dts_in = cb.datetime_range(
         datetime(2021, 6, 24),
         datetime(2021, 6, 24, 10, 0, 0),
         interval=timedelta(hours=1),
@@ -611,11 +611,11 @@ def test_join_dates() -> None:
     dts = (
         dts_in.cast_out(int)
         .map_out(lambda x: x + random.randint(1_000 * 60, 60_000 * 60), int)
-        .cast_out(tp.DATETIME)
+        .cast_out(cb.DATETIME)
     )
 
     # some df with sensor id, (randomish) datetime and some value
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         s := SensorData,
         (
             s.sensor.set_all(["a"] * 5 + ["b"] * 5),
@@ -628,21 +628,21 @@ def test_join_dates() -> None:
     assert out.dataframe.height == df.dataframe.height
 
 
-class Left(tp.Shape):
-    a = tp.dimension(int)
-    left_val = tp.dimension(str)
+class Left(cb.Shape):
+    a = cb.dimension(int)
+    left_val = cb.dimension(str)
 
 
-class Right(tp.Shape):
-    a = tp.dimension(int)
-    right_val = tp.dimension(int)
+class Right(cb.Shape):
+    a = cb.dimension(int)
+    right_val = cb.dimension(int)
 
 
 def test_asof_cross_join() -> None:
-    left = tp.DataFrame(
+    left = cb.DataFrame(
         s := Left, (s.a.set_all([-10, 5, 10]), s.left_val.set_all(["a", "b", "c"]))
     )
-    right = tp.DataFrame(
+    right = cb.DataFrame(
         s := Right, (s.a.set_all([1, 2, 3, 6, 7]), s.right_val.set_all([1, 2, 3, 6, 7]))
     )
     # only test dispatch of asof join
@@ -673,23 +673,23 @@ def test_asof_cross_join() -> None:
 
 
 def test_str_concat() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         s := IntStr,
         (s.A.set_all([1, 2, 3, 4]), s.B.set_or_null_all(["ham", "spam", "foo", None])),
     )
-    out = df.with_columns((tp.lit("Dr. ") + IntStr.B).to(IntStr.B))
+    out = df.with_columns((cb.lit("Dr. ") + IntStr.B).to(IntStr.B))
     assert out[IntStr.B].to_list() == ["Dr. ham", "Dr. spam", "Dr. foo", None]
     out = df.with_columns(IntStr.B + ", PhD")
     assert out[IntStr.B].to_list() == ["ham, PhD", "spam, PhD", "foo, PhD", None]
 
 
-class StrInts(tp.Shape):
-    x = tp.dimension(str)
-    y = tp.dimension(tp.list_of(int))
+class StrInts(cb.Shape):
+    x = cb.dimension(str)
+    y = cb.dimension(cb.list_of(int))
 
 
 def test_group_by_order_dispatch() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         IntStr, (IntStr.B.set_all(list("bab")), IntStr.A.set_all(range(3)))
     )
     lf = df.lazy()
@@ -697,19 +697,19 @@ def test_group_by_order_dispatch() -> None:
     result = df.agg(IntStr.A.len().to(IntStr.A))
     lazy_result = lf.agg(IntStr.A.len().to(IntStr.A)).sort(IntStr.B, descending=True)
 
-    expected = tp.DataFrame(i := IntStr, (i.B.set_all(["b", "a"]), i.A.set_all([2, 1])))
+    expected = cb.DataFrame(i := IntStr, (i.B.set_all(["b", "a"]), i.A.set_all([2, 1])))
     assert_frame_equal(result.sort(IntStr.B.reverse()).dataframe, expected.dataframe)
     assert_frame_equal(lazy_result.collect().dataframe, expected.dataframe)
 
     result = df.agg_transform(g := StrInts, i.B.to(g.x), i.A.agg().to(g.y))
-    expected = tp.DataFrame(
+    expected = cb.DataFrame(
         s := StrInts, (s.x.set_all(["b", "a"]), s.y.set_all([[0, 2], [1]]))
     )
     assert_frame_equal(result.sort(StrInts.x.reverse()).dataframe, expected.dataframe)
 
 
 def test_schema() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         ifs := IntFloatStr,
         (
             ifs.a.set_all([1, 2, 3]),
@@ -721,11 +721,11 @@ def test_schema() -> None:
     assert df.dataframe.schema == expected
 
 
-class Empty(tp.Shape): ...
+class Empty(cb.Shape): ...
 
 
 def test_empty_projection() -> None:
-    empty_df = tp.DataFrame(
+    empty_df = cb.DataFrame(
         i := IntInt, (i.a.set_all([1, 2]), i.b.set_all([3, 4]))
     ).transform(Empty)
     assert empty_df.to_dicts() == []
@@ -733,23 +733,23 @@ def test_empty_projection() -> None:
     assert empty_df.dataframe.shape == (0, 0)
 
 
-class StrStrs(tp.Shape):
-    b = tp.dimension(str)
-    c = tp.dimension(tp.list_of(str))
+class StrStrs(cb.Shape):
+    b = cb.dimension(str)
+    c = cb.dimension(cb.list_of(str))
 
 
 def test_fill_null() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         i := IntInt, (i.a.set_all([1, 2]), i.b.set_or_null_all([3, None]))
     )
     assert_frame_equal(
         df.with_columns(i.b.fill_null(4)).dataframe,
-        tp.DataFrame(i := IntInt, (i.a.set_all([1, 2]), i.b.set_all([3, 4]))).dataframe,
+        cb.DataFrame(i := IntInt, (i.a.set_all([1, 2]), i.b.set_all([3, 4]))).dataframe,
     )
 
     # string and list data
     # string goes via binary
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         s := StrStrs,
         (
             s.c.set_or_null_all(
@@ -794,18 +794,18 @@ def test_fill_null() -> None:
 
 
 def test_fill_nan() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         s := IntFloat, (s.ints.set_all([1, 2]), s.floats.set_all([3.0, float("nan")]))
     )
     assert_frame_equal(
         df.with_columns(IntFloat.floats.fill_nan(4)).dataframe,
-        tp.DataFrame(
+        cb.DataFrame(
             s := IntFloat, (s.ints.set_all([1, 2]), s.floats.set_all([3.0, 4.0]))
         ).dataframe,
     )
     assert_frame_equal(
         df.with_columns(IntFloat.floats.fill_nan(None)).dataframe,
-        tp.DataFrame(
+        cb.DataFrame(
             s := IntFloat,
             (s.ints.set_all([1, 2]), s.floats.set_or_null_all([3.0, None])),
         ).dataframe,
@@ -813,16 +813,16 @@ def test_fill_nan() -> None:
     assert df[IntFloat.floats].fill_nan(5.0).to_list() == [3.0, 5.0]
 
 
-class StrStr(tp.Shape):
-    a = tp.dimension(str)
-    b = tp.dimension(str)
+class StrStr(cb.Shape):
+    a = cb.dimension(str)
+    b = cb.dimension(str)
 
 
 def test_add_string() -> None:
-    df = tp.DataFrame(
+    df = cb.DataFrame(
         s := StrStr, (s.a.set_all(["hi", "there"]), s.b.set_all(["hello", "world"]))
     )
-    expected = tp.DataFrame(
+    expected = cb.DataFrame(
         s := StrStr,
         (
             s.a.set_all(["hi hello", "there hello"]),
@@ -834,7 +834,7 @@ def test_add_string() -> None:
         expected.dataframe,
     )
 
-    expected = tp.DataFrame(
+    expected = cb.DataFrame(
         s := StrStr,
         (
             s.a.set_all(["hello hi", "hello there"]),
@@ -843,39 +843,39 @@ def test_add_string() -> None:
     )
     assert_frame_equal(
         df.with_columns(
-            (tp.lit("hello ") + df.s.a).to(df.s.a),
-            (tp.lit("hello ") + df.s.b).to(df.s.b),
+            (cb.lit("hello ") + df.s.a).to(df.s.a),
+            (cb.lit("hello ") + df.s.b).to(df.s.b),
         ).dataframe,
         expected.dataframe,
     )
 
 
-class AnInt(tp.Shape):
-    a = tp.dimension(int)
+class AnInt(cb.Shape):
+    a = cb.dimension(int)
 
 
 def test_ceil() -> None:
-    df = tp.DataFrame(f := AFloat, (f.nrs.set_all([1.8, 1.2, 3.0]),))
+    df = cb.DataFrame(f := AFloat, (f.nrs.set_all([1.8, 1.2, 3.0]),))
     result = df[AFloat.nrs.ceil()]
     assert result.to_list() == [2.0, 2.0, 3.0]
 
-    df = tp.DataFrame(i := AnInt, (i.a.set_all([1, 2, 3]),))
+    df = cb.DataFrame(i := AnInt, (i.a.set_all([1, 2, 3]),))
     result = df[AnInt.a.ceil()]
     assert result.to_list() == df[AnInt.a].to_list()
 
 
 def test_floor() -> None:
-    df = tp.DataFrame(f := AFloat, (f.nrs.set_all([1.8, 1.2, 3.0]),))
+    df = cb.DataFrame(f := AFloat, (f.nrs.set_all([1.8, 1.2, 3.0]),))
     result = df[AFloat.nrs.floor()]
     assert result.to_list() == [1.0, 1.0, 3.0]
 
-    df = tp.DataFrame(i := AnInt, (i.a.set_all([1, 2, 3]),))
+    df = cb.DataFrame(i := AnInt, (i.a.set_all([1, 2, 3]),))
     result = df[AnInt.a.floor()]
     assert result.to_list() == df[AnInt.a].to_list()
 
 
 def test_round() -> None:
-    df = tp.DataFrame(f := AFloat, (f.nrs.set_all([1.8, 1.2, 3.0]),))
+    df = cb.DataFrame(f := AFloat, (f.nrs.set_all([1.8, 1.2, 3.0]),))
     col_a_rounded = df[AFloat.nrs.round(decimals=0)]
     assert_series_equal(
         col_a_rounded.data, pl.Series("nrs", [2, 1, 3]).cast(pl.Float64)

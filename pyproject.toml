@@ -1,8 +1,9 @@
 [project]
-name = "typol"
-version = "0.0.10"
+name = "colbound"
+version = "0.1.0.dev0"
 requires-python = ">=3.12"
-description = "A typed layer on top of Polars, for statically enforcing schema types for dataframes"
+description = "Static type checking for Polars DataFrames and expressions"
+maintainers = [{ name = "cubelitblade" }]
 readme = "README.md"
 dependencies = [
     "more-itertools>=8.0.0",
@@ -25,9 +26,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/pdtpartners/typol"
-Repository = "https://github.com/pdtpartners/typol.git"
-Issues = "https://github.com/pdtpartners/typol/issues"
+Homepage = "https://github.com/cubelitblade/colbound"
+Repository = "https://github.com/cubelitblade/colbound.git"
+Issues = "https://github.com/cubelitblade/colbound/issues"
 
 [dependency-groups]
 test = [
@@ -52,7 +53,7 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["typol", "typol.*"]
+include = ["colbound", "colbound.*"]
 
 [tool.pytest.ini_options]
 addopts = "--log-level=INFO -vvv"
@@ -143,7 +144,7 @@ banned-module-level-imports = ["ty_extensions"]
 allow-dict-calls-with-keyword-arguments = true
 
 [tool.ruff.lint.flake8-import-conventions.aliases]
-"typol" = "tp"
+"colbound" = "cb"
 "polars" = "pl"
 
 [tool.ruff.lint.isort]

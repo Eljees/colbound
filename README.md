@@ -1,6 +1,8 @@
-# Typol
+# Colbound
 
-A typed wrapper around Polars, for statically enforcing shape types for dataframes. Get the speed and algebra of dataframes with the guarantees and maintainability of static typing. Follow how it works below, or scoll down to [see a full example](#full-example)
+Colbound adds static type checking to Polars DataFrames and expressions.
+It is an independently maintained fork of [Typol](https://github.com/pdtpartners/typol).
+Start with [how it works](#how-it-works) or jump to the [full example](#full-example).
 
 * Built around [Polars](https://github.com/pola-rs/polars/) – a thin layer to keep it simple and unsurprising; Polars docs will mostly apply outside of core type concepts
 * Statically typed dataframes:
@@ -16,14 +18,19 @@ A typed wrapper around Polars, for statically enforcing shape types for datafram
 Define your `Shape`s with the same goal as when you'd define a `Schema` in Polars. Let's say you have a dataframe that has 4 columns:
 
 ```python
-class Account(tp.Shape):
-    name = tp.dimension(str)
-    website = tp.dimension(str)
-    account_age = tp.dimension(datetime.timedelta)
-    uid = tp.dimension(int)
+import datetime
+
+import colbound as cb
 
 
-accounts = tp.DataFrame(Account, [...])  # type: tp.DataFrame[Account]
+class Account(cb.Shape):
+    name = cb.dimension(str)
+    website = cb.dimension(str)
+    account_age = cb.dimension(datetime.timedelta)
+    uid = cb.dimension(int)
+
+
+accounts = cb.DataFrame(Account, [...])  # type: cb.DataFrame[Account]
 ```
 
 You can write well-typed expressions to operate on this data:
@@ -46,9 +53,9 @@ because you're trying to add a string and an int!
 You can create new dataframes with these transformations:
 
 ```python
-class Contact(tp.Shape):
-    uid = tp.dimension(int)
-    email = tp.dimension(str)
+class Contact(cb.Shape):
+    uid = cb.dimension(int)
+    email = cb.dimension(str)
 
 
 accounts.transform(Contact, email_address.to(Contact.email))
@@ -118,7 +125,7 @@ The first isn't a boolean expression to filter on (just a `str`), and the second
 It even tracks combined shapes when you join data together!
 
 ```python
-full_data = accounts.join(contacts, accounts.s.uid.on(contacts.s.uid))  # type: tp.DataFrame[Accounts & Contacts]
+full_data = accounts.join(contacts, accounts.s.uid.on(contacts.s.uid))  # type: cb.DataFrame[Accounts & Contacts]
 ```
 
 And when you get extract data back into Python types, it knows what it should be:
@@ -171,7 +178,7 @@ Static typing only works if the underlying data's shape is immutable, otherwise 
 
 #### How is this meant to work for data science where shapes are so ad-hoc?
 
-In short, it's not: if Polars DataFrames are `dict`s, then Typol's are `TypedDict`s. If you have messy shapes, you don't need this, and you should stay in Polars (just like you should use `dict`s for variable keys). It's easy to go back and forth between Typol and Polars since it's a simple wrapper, so if you have some flexibly shaped code and some that's more rigidly shaped, use Typol and direct Polars appropriately and don't be scared of half-and-halfing it
+In short, it's not: if Polars DataFrames are `dict`s, then Colbound's are `TypedDict`s. If you have messy shapes, you don't need this, and you should stay in Polars (just like you should use `dict`s for variable keys). It's easy to go back and forth between Colbound and Polars since it's a simple wrapper, so if you have some flexibly shaped code and some that's more rigidly shaped, use Colbound and direct Polars appropriately and don't be scared of half-and-halfing it
 
 #### Why Ty?
 
@@ -182,24 +189,24 @@ Ty supports intersection types that makes writing joins a lot less involved, it 
 
 
 ```python
-import typol as tp
+import colbound as cb
 
 
-class Account(tp.Shape):
-    name = tp.dimension(str)
-    website = tp.dimension(str)
-    account_age = tp.dimension(tp.UINT_8)
-    phone = tp.dimension(str)
+class Account(cb.Shape):
+    name = cb.dimension(str)
+    website = cb.dimension(str)
+    account_age = cb.dimension(cb.UINT_8)
+    phone = cb.dimension(str)
 
 
-class Contact(tp.Shape):
-    email = tp.dimension(str)
-    known_since = tp.dimension(tp.UINT_16)
-    phone = tp.dimension(str)
+class Contact(cb.Shape):
+    email = cb.dimension(str)
+    known_since = cb.dimension(cb.UINT_16)
+    phone = cb.dimension(str)
 
 
 # Let's say I have some account data
-accounts = tp.DataFrame(Account, ...)
+accounts = cb.DataFrame(Account, ...)
 # Maybe a year has gone past
 accounts.with_columns(
     # This is type checked so the `+` operator must be on a number, and the used and produced
@@ -214,7 +221,7 @@ contacts = accounts.transform(
     # a `Contact` dimension. All expression types are also checked to be `str`. All static checks
     (accounts.s.name.str.to_lowercase() + "@" + accounts.s.website).to(Contact.email),
     # Similar to the above, except with `int`s
-    (tp.lit(2026) - accounts.s.account_age).to(Contact.known_since),
+    (cb.lit(2026) - accounts.s.account_age).to(Contact.known_since),
     # `phone` is in both shapes so we can leave it alone
 )
 
@@ -223,17 +230,17 @@ reveal_type(emails)  # list[str], Contact.known_since would reveal to `list[int]
 print("All emails found:", emails)
 
 
-class PhoneAddress(tp.Shape):
-    number = tp.dimension(str)
-    street = tp.dimension(str)
+class PhoneAddress(cb.Shape):
+    number = cb.dimension(str)
+    street = cb.dimension(str)
 
 
 # We have some data about the street addresses of phone lines
-phone_addresses = tp.DataFrame(PhoneAddress, ...)
+phone_addresses = cb.DataFrame(PhoneAddress, ...)
 
 # Now lets join our contacts with the phone address data to work out what home addresses we already know
 full_details = contacts.join(phone_addresses, contacts.s.phone.on(phone_addresses.s.number))
-reveal_type(full_details)  # tp.DataFrame[Contact & PhoneAddress]
+reveal_type(full_details)  # cb.DataFrame[Contact & PhoneAddress]
 
 reveal_type(full_details.s.street.is_null())  # Expr[PhoneAddress, _, bool]
 
@@ -241,7 +248,7 @@ reveal_type(full_details.s.street.is_null())  # Expr[PhoneAddress, _, bool]
 still_need_to_ask_for_address = full_details.filter(full_details.s.street.is_null())[
     full_details.s.email
 ]
-reveal_type(still_need_to_ask_for_address)  # tp.Series[str]
+reveal_type(still_need_to_ask_for_address)  # cb.Series[str]
 
 # Send out an email asking if they can let us know where to send the RSVPs
 send_email(
@@ -249,16 +256,19 @@ send_email(
 )
 ```
 
-More examples and snippets are available [in the `tests`](./tests)
+More examples are available in the [test suite](https://github.com/cubelitblade/colbound/tree/main/tests).
 
 ## Acknowledgements
 
 Colbound is based on [Typol v0.0.10](https://github.com/pdtpartners/typol/tree/v0.0.10), developed by PDT Partners.
-The [DataFrame compatibility tests](tests/polars/test_df.py) were adapted from
+The [DataFrame compatibility tests](https://github.com/cubelitblade/colbound/blob/main/tests/polars/test_df.py)
+were adapted from
 [Polars](https://github.com/pola-rs/polars).
 
 ## License
 
-Colbound's original contributions are licensed under the [MIT License](LICENSE).
-Code inherited from [Typol](licenses/typol.txt) and tests adapted from [Polars](licenses/polars.txt)
+Colbound's original contributions are licensed under the
+[MIT License](https://github.com/cubelitblade/colbound/blob/main/LICENSE).
+Code inherited from [Typol](https://github.com/cubelitblade/colbound/blob/main/licenses/typol.txt)
+and tests adapted from [Polars](https://github.com/cubelitblade/colbound/blob/main/licenses/polars.txt)
 retain their respective MIT license and copyright notices.

@@ -26,7 +26,7 @@ import more_itertools
 import polars as pl
 from polars.interchange.dataframe import PolarsDataFrame
 
-from typol.expr import (
+from colbound.expr import (
     AggExpr,
     Alias,
     AliasShape,
@@ -44,13 +44,13 @@ from typol.expr import (
     Shape,
     Suffixed,
 )
-from typol.row import Row
-from typol.series import Series
+from colbound.row import Row
+from colbound.series import Series
 
 if TYPE_CHECKING:
     from ty_extensions import Intersection
 
-    from typol.lazy import LazyFrame
+    from colbound.lazy import LazyFrame
 
 CsvQuoteStyle: TypeAlias = Literal["necessary", "always", "non_numeric", "never"]
 JoinTogetherType: TypeAlias = Literal["inner", "left", "right", "full", "cross", "outer"]
@@ -214,7 +214,7 @@ class DataFrame(Generic[_S_co]):
 
     def lazy(self) -> LazyFrame[_S_co]:
         # Lazy import to avoid circular dependencies
-        from typol.lazy import LazyFrame  # noqa: PLC0415,RUF100
+        from colbound.lazy import LazyFrame  # noqa: PLC0415,RUF100
 
         return LazyFrame(self.shape, self.dataframe.lazy())
 
@@ -264,7 +264,7 @@ class DataFrame(Generic[_S_co]):
         )
         ```
 
-        If adding or dropping columns, use [`transform`][typol.frame.DataFrame.transform] instead
+        If adding or dropping columns, use [`transform`][colbound.frame.DataFrame.transform] instead
         """
         return self.lazy().with_columns(*columns).collect()
 
@@ -290,7 +290,7 @@ class DataFrame(Generic[_S_co]):
           runtime error
         - Any columns in the current shape not in the new shape will be dropped
 
-        See [with_columns][typol.frame.DataFrame.with_columns] when not changing between shapes
+        See [with_columns][colbound.frame.DataFrame.with_columns] when not changing between shapes
         """
         return self.lazy().transform(shape, *transforms).collect()
 
@@ -360,7 +360,7 @@ class DataFrame(Generic[_S_co]):
     @staticmethod
     def concat[S: Shape](shape: type[S], frames: Iterable[DataFrame[S]]) -> DataFrame[S]:
         # Lazy import to avoid circular dependencies
-        from typol.lazy import LazyFrame  # noqa: PLC0415,RUF100
+        from colbound.lazy import LazyFrame  # noqa: PLC0415,RUF100
 
         return LazyFrame.concat(shape, map(DataFrame.lazy, frames)).collect()
 
@@ -435,7 +435,7 @@ class DataFrame(Generic[_S_co]):
         names, retyping the dataframe as `Suffixed[CurrentShape]`:
 
         ```py
-        suffixed = customer.suffix()  # type: tp.DataFrame[Suffixed[Customer]]
+        suffixed = customer.suffix()  # type: cb.DataFrame[Suffixed[Customer]]
         ```
 
         Suffixed shapes cannot have their fields accessed directly, instead must be accessed through
@@ -460,7 +460,7 @@ class DataFrame(Generic[_S_co]):
         ).filter(customer.s.phone != other_customers.s(Customer.phone))
         ```
 
-        [see `expr.suffix`][typol.expr.suffix] for more info on shape suffixing
+        [see `expr.suffix`][colbound.expr.suffix] for more info on shape suffixing
         """
         return self.lazy().suffix(suffixed).collect()
 
@@ -724,7 +724,7 @@ class DataFrame(Generic[_S_co]):
         ).filter(customer.s.phone != other_customers.s(Customer.phone))
         ```
 
-        [see `DataFrame.suffix`][typol.frame.DataFrame.suffix]
+        [see `DataFrame.suffix`][colbound.frame.DataFrame.suffix]
 
         Parameters
         ----------
@@ -804,7 +804,7 @@ class DataFrame(Generic[_S_co]):
         return DataFrame(self.shape, self.dataframe.interpolate())
 
     def limit(self, n: int = 5) -> DataFrame[_S_co]:
-        """Get the first `n` rows, alias for [head][typol.lazy.LazyFrame.head]"""
+        """Get the first `n` rows, alias for [head][colbound.lazy.LazyFrame.head]"""
         return self.head(n)
 
     @overload

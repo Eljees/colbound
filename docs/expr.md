@@ -1,3 +1,3 @@
 # Expressions
 
-::: typol.expr
+::: colbound.expr

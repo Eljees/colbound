@@ -4,24 +4,28 @@ weight: -1
 
 # Getting Started
 
-See the [*How it works* in the README](../#how-it-works) for a quick introductory walkthrough. Typol should *mostly* work like Polars, so if you're stuck on how to write something, following docs for Polars should be a great place to start!
+Start with [How it works](index.md#how-it-works) for a short introduction to Colbound.
+Many operations follow the same conventions as Polars.
 
 ## Step-by-step guide
 
 ### Defining your shapes
 
-Before you can operate on your data, you'll need to declare what it looks like. In Typol, we do this using a `Shape`:
+Before you can operate on your data, you'll need to declare what it looks like. In Colbound, we do this using a `Shape`:
 
 ```py
-import typol as tp
+import datetime
+from enum import Enum
+
+import colbound as cb
 
 
-class Purchase(tp.Shape):
-    customer = tp.dimension(str)
-    product = tp.dimension(str)
-    price = tp.dimension(float)
-    quantity = tp.dimension(int)
-    date = tp.dimension(datetime.date)
+class Purchase(cb.Shape):
+    customer = cb.dimension(str)
+    product = cb.dimension(str)
+    price = cb.dimension(float)
+    quantity = cb.dimension(int)
+    date = cb.dimension(datetime.date)
 ```
 
 We can use int or string enums to define fixed values:
@@ -32,19 +36,19 @@ class PaymentMethod(Enum):
     CASH = "cash"
 
 
-class Purchase(tp.Shape):
+class Purchase(cb.Shape):
     ...  # same as above
-    method = tp.dimension(PaymentMethod)
+    method = cb.dimension(PaymentMethod)
 ```
 
 We should define shapes for all the fixed data we have, and we can combine them together to form new shapes:
 
 ```py
-class Customer(tp.Shape):
-    name = tp.dimension(str)
-    age = tp.dimension(int)
-    phone = tp.dimension(int)
-    state = tp.dimension(str)
+class Customer(cb.Shape):
+    name = cb.dimension(str)
+    age = cb.dimension(int)
+    phone = cb.dimension(int)
+    state = cb.dimension(str)
 
 
 # You can use `&` to quickly combine shapes
@@ -53,32 +57,32 @@ CustomerPurchase = Customer & Purchase
 
 # Or you can use multiple inheritence and add more fields at the same time
 class FullPurchaseInfo(Customer, Purchase):
-    gift_card_used = tp.dimension(bool)
+    gift_card_used = cb.dimension(bool)
 ```
 
 ### Reading in your data
 
-Now we've got some shapes, we can pull in some data. There are multiple ways to construct a Typol frame depending on where your data currently is. If you have the choice, use `tp.Entry` or `.set_all` since these provide typing guarantees!
+Now we've got some shapes, we can pull in some data. There are multiple ways to construct a Colbound frame depending on where your data currently is. If you have the choice, use `cb.Entry` or `.set_all` since these provide typing guarantees!
 
-- **From Polars**—Let's say you already have a Polars dataframe. It's easy to convert it into a Typol frame by just passing it into the constructor:
+- **From Polars**—Let's say you already have a Polars dataframe. It's easy to convert it into a Colbound frame by just passing it into the constructor:
 
 ```py
-purchases = tp.DataFrame(Purchase, pl_df)
+purchases = cb.DataFrame(Purchase, pl_df)
 ```
 
 - **From dictionaries**—If you already have a list of dictionaries, you can do the same as with Polars
 
 ```py
-purchases = tp.DataFrame(Purchase, list_of_dicts)
+purchases = cb.DataFrame(Purchase, list_of_dicts)
 ```
 
-- **Using `tp.Entry`**—A more typed solution is to use `tp.Entry`, which enforces that all the fields set a valid for the frame, and that the fields are set to values of the correct type
+- **Using `cb.Entry`**—A more typed solution is to use `cb.Entry`, which enforces that all the fields set a valid for the frame, and that the fields are set to values of the correct type
 
 ```py
-purchases = tp.DataFrame(
+purchases = cb.DataFrame(
     customers,
     (
-        tp.Entry.of(
+        cb.Entry.of(
             Customer.name.set(r.first_name + " " + r.last_name),
             Customer.age.set(r.age),
             Customer.state.set(r.state_code),
@@ -91,7 +95,7 @@ purchases = tp.DataFrame(
 - **From columnar data**—If the data is in columns rather than rows, you can construct the frame by using `.set_all` for each column:
 
 ```py
-people = tp.DataFrame(
+people = cb.DataFrame(
     Person,
     (
         Person.age.set_all([25, 22, 35, 24, 35, 36]),
@@ -100,14 +104,14 @@ people = tp.DataFrame(
 )
 ```
 
-- **Reading from a file**—To read from a file, use `tp.read_csv`. This will handle any differences in casing or spacing for you:
+- **Reading from a file**—To read from a file, use `cb.read_csv`. This will handle any differences in casing or spacing for you:
 
 ```py
 # customers.csv:
 #   Name,Age,Phone,State
 #   Alice,21,12345678,NY
 #   Bob,22,87654321,CA
-customers = tp.read_csv(Customers, "customers.csv")
+customers = cb.read_csv(Customers, "customers.csv")
 ```
 
 
@@ -126,7 +130,7 @@ purchase = purchase.with_columns(
     # Note, the _out variant of a method will lose its shape, compare `cast` that can go to other
     # representations of the same type (i.e. INT32 to INT64), with `cast_out` that can change types
     purchase.s.name + " x" + purchase.s.quantity.cast_out(int),
-    purchase.s.quantity.set(1),  # This is a shortcut for `tp.lit(1).to(purchase.s.quantity)`
+    purchase.s.quantity.set(1),  # This is a shortcut for `cb.lit(1).to(purchase.s.quantity)`
     purchase.s.price * purchase.s.quantity,
 )
 ```
@@ -167,12 +171,12 @@ You'll often want to define a shape with extra columns to expand your dataframes
 
 ```py
 class PurchaseAtStore(Purchase):
-    location: tp.dimension(str)
+    location: cb.dimension(str)
 
 
 purchases = purchases.transform(
     PurchaseAtStore,
-    tp.when(purchases.s.product.str.contains("Ice Cream"))
+    cb.when(purchases.s.product.str.contains("Ice Cream"))
     .then("Beach")
     .otherwise("Downtown")
     .to(PurchaseAtStore.location),
@@ -183,14 +187,14 @@ However, you can write this in a more Polars fashion if you're just adding a few
 
 ```py
 purchases = purchases.with_columns(
-    tp.when(purchases.s.product.str.contains("Ice Cream"))
+    cb.when(purchases.s.product.str.contains("Ice Cream"))
     .then("Beach")
     .otherwise("Downtown")
     .alias("location")
 )
 ```
 
-Typol tracks these added columns and their types statically, so is still able to report any typing issues with them. However, they can get harder to write out the types for, so don't make great type annotations for function signatures and interfaces. Instead, consider using `.alias` locally for when you need to add a column or two for just a little bit.
+Colbound tracks these added columns and their types statically, so is still able to report any typing issues with them. However, they can get harder to write out the types for, so don't make great type annotations for function signatures and interfaces. Instead, consider using `.alias` locally for when you need to add a column or two for just a little bit.
 
 Most commonly, you'll need to add or remove columns when joining data. This will happen automatically for you, constructing `LeftShape & RightShape`:
 
@@ -235,7 +239,7 @@ spend_per_customer = purchases.group_by(Purchase.customer).agg(
 
 ### Getting out your data
 
-- To go back to Polars, just use `my_typol_df.dataframe`. This can be especially helpful for intermediate operations where typing might not make sense
+- To go back to Polars, just use `my_colbound_df.dataframe`. This can be especially helpful for intermediate operations where typing might not make sense
 - To get each row, use `df.iter_rows()`:
 
 ```py
@@ -271,17 +275,17 @@ purchases.write_csv_of(
 
 ## Concepts that are different to Polars
 
-Apart from the obvious `tp.Shape` differences, here are a couple things you should be aware of coming from Polars
+Apart from the obvious `cb.Shape` differences, here are a couple things you should be aware of coming from Polars
 
 ### Expression targets
 
-Polars expressions have names, which you can set with `.alias`. In Typol, these targets are associated with shapes, i.e.
+Polars expressions have names, which you can set with `.alias`. In Colbound, these targets are associated with shapes, i.e.
 
 ```py
 # This expression is read from a `Customer`, targets a `Customer`, and is a `str`
 Customer.name  # Expr[Customer, Customer, str]
 # This expression is read from a `Customer`, targets a `Purchase`, and is an int`
-(tp.lit(2026) - Purchase.age).to(Customer.year_of_birth)  # Expr[Customer, Purchase, int]
+(cb.lit(2026) - Purchase.age).to(Customer.year_of_birth)  # Expr[Customer, Purchase, int]
 ```
 
 When expressions change type, they are no longer valid for their original shape:
@@ -313,13 +317,13 @@ df.with_columns(Purchase.phone_number.cast_out(str).fill_null(Purchase.name).to(
 
 #### `to`
 
-Relabelling columns is quite important in Typol, since shapes are fixed and intermediate expressions need to be repointed to a column in the resultant shape. For this reason, `.alias` is simply called `.to` in Typol, to be concise and make it clear we're not creating another name for it, rather matching it to which column it should end up in.
+Relabelling columns is quite important in Colbound, since shapes are fixed and intermediate expressions need to be repointed to a column in the resultant shape. For this reason, `.alias` is simply called `.to` in Colbound, to be concise and make it clear we're not creating another name for it, rather matching it to which column it should end up in.
 
 ```py
 # Polars
 (pl.col.age + 1).alias("age_next_year")
 
-# Typol
+# Colbound
 (person.s.age + 1).to(FuturePerson.age_next_year)
 ```
 
@@ -329,7 +333,7 @@ Relabelling columns is quite important in Typol, since shapes are fixed and inte
 person_with_email = person.with_columns(
     (person.s.name.to_lowercase() + "@example.com").alias("email")
 )
-# Typol can track your added column names and still type them correctly
+# Colbound can track your added column names and still type them correctly
 reveal_type(person_with_email[person_with_email.s.email].to_list())  # Revealed type `list[str]`
 ```
 
@@ -340,7 +344,7 @@ Some methods end with `_out`, i.e. `map_out` and `replace_out`. These are varian
 ```
 # Doesn't need to lose its shape since it stays a string in the name column
 Person.name.replace(nicknames)  # Expr[Person, Person, str]
-# Loses its shape (i.e. goes to `Never`) since if `phone_number = tp.dimension(int)`, it cannot contain a string
+# Loses its shape (i.e. goes to `Never`) since if `phone_number = cb.dimension(int)`, it cannot contain a string
 Person.phone_number.replace_out(region_name)  # Expr[Person, Never, str]
 ```
 
@@ -352,7 +356,7 @@ Person.phone_number.replace_out(region_name).to(Region.name)  # Expr[Person, Reg
 
 ### `transform`
 
-In Polars we use select and with_columns, in Typol we need to be explicit about which shape we're going to, so `transform` fills the role of these. `with_columns` is still helpful when no new columns are being added.
+In Polars we use select and with_columns, in Colbound we need to be explicit about which shape we're going to, so `transform` fills the role of these. `with_columns` is still helpful when no new columns are being added.
 
 ```py
 # Polars
@@ -361,13 +365,13 @@ customers.select(pl.col.str.strip_chars(), pl.col.age + 1)
 customers.with_columns(pl.col.str.strip_chars(), pl.col.age + 1)
 
 
-# Typol
-class Person(tp.Shape):
-    name = tp.dimension(str)
-    age = tp.dimension(int)
+# Colbound
+class Person(cb.Shape):
+    name = cb.dimension(str)
+    age = cb.dimension(int)
 
 
-# Typol will always select all available columns
+# Colbound will always select all available columns
 customers.transform(Person)
 customers.transform(Person, customers.s.name.str.strip_chars(), customers.s.age + 1)
 customers.with_columns(customers.s.name.str.strip_chars(), customers.s.age + 1)
@@ -378,9 +382,9 @@ customers.with_columns(customers.s.name.str.strip_chars(), customers.s.age + 1)
 Some operations are more ergonomic when you can switch between shapes and transform values at the same time. For example, an aggregation is likely to need different columns than the original data, potentially dropping columns or creating list columns:
 
 ```py
-class AgesOfNames(tp.Shape):
-    name = tp.dimension(str)
-    ages = tp.dimension(tp.list_of(str))
+class AgesOfNames(cb.Shape):
+    name = cb.dimension(str)
+    ages = cb.dimension(cb.list_of(str))
 
 
 name_stats = people.group_by_transform(AgesOfNames, people.s.name.to(AgesOfNames.name)).agg(

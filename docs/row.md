@@ -1,3 +1,3 @@
 # Row
 
-::: typol.row
+::: colbound.row

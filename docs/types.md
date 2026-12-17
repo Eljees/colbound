@@ -1,3 +1,3 @@
 # Types
 
-::: typol.types
+::: colbound.types

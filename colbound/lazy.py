@@ -27,7 +27,7 @@ import polars.lazyframe.group_by
 from more_itertools import first, prepend
 from packaging.version import Version
 
-from typol.expr import (
+from colbound.expr import (
     AggExpr,
     Alias,
     AliasShape,
@@ -45,7 +45,7 @@ from typol.expr import (
     Suffixed,
     suffix,
 )
-from typol.frame import (
+from colbound.frame import (
     DataFrame,
     JoinAgainstType,
     JoinOnable,
@@ -54,8 +54,8 @@ from typol.frame import (
     JoinType,
     enforce_shape,
 )
-from typol.series import LazySeries
-from typol.types import list_of
+from colbound.series import LazySeries
+from colbound.types import list_of
 
 if TYPE_CHECKING:
     from ty_extensions import Intersection
@@ -262,7 +262,7 @@ class LazyFrame(Generic[_S_co]):
         )
         ```
 
-        If adding or dropping columns, use [`transform`][typol.lazy.LazyFrame.transform] instead
+        If adding or dropping columns, use [`transform`][colbound.lazy.LazyFrame.transform] instead
         """
         df = self.dataframe.with_columns(c.expr for c in columns)
         shape = self.shape
@@ -293,7 +293,7 @@ class LazyFrame(Generic[_S_co]):
           runtime error
         - Any columns in the current shape not in the new shape will be dropped
 
-        See [with_columns][typol.lazy.LazyFrame.with_columns] when not changing between shapes
+        See [with_columns][colbound.lazy.LazyFrame.with_columns] when not changing between shapes
         """
         return LazyFrame(shape, self.dataframe.with_columns(t.expr for t in transforms))
 
@@ -444,7 +444,7 @@ class LazyFrame(Generic[_S_co]):
         names, retyping the dataframe as `Suffixed[CurrentShape]`:
 
         ```
-        suffixed = customer.suffix()  # type: tp.LazyFrame[Suffixed[Customer]]
+        suffixed = customer.suffix()  # type: cb.LazyFrame[Suffixed[Customer]]
         ```
 
         Suffixed shapes cannot have their fields accessed directly, instead must be accessed through
@@ -469,7 +469,7 @@ class LazyFrame(Generic[_S_co]):
         ).filter(customer.s.phone != other_customers.s(Customer.phone))
         ```
 
-        [see `expr.suffix`][typol.expr.suffix] for more info on shape suffixing
+        [see `expr.suffix`][colbound.expr.suffix] for more info on shape suffixing
         """
         suffixed = suffixed or suffix(self.shape)
         return LazyFrame[Any](suffixed, self.dataframe.rename(suffixed.mapping_to()))
@@ -613,7 +613,7 @@ class LazyFrame(Generic[_S_co]):
         ).filter(customer.s.phone != other_customers.s(Customer.phone))
         ```
 
-        [see `LazyFrame.suffix`][typol.lazy.LazyFrame.suffix]
+        [see `LazyFrame.suffix`][colbound.lazy.LazyFrame.suffix]
 
         Parameters
         ----------
@@ -746,7 +746,7 @@ class LazyFrame(Generic[_S_co]):
         return LazyFrame(self.shape, self.dataframe.interpolate())
 
     def limit(self, n: int = 5) -> LazyFrame[_S_co]:
-        """Get the first `n` rows, alias for [head][typol.lazy.LazyFrame.head]"""
+        """Get the first `n` rows, alias for [head][colbound.lazy.LazyFrame.head]"""
         return self.head(n)
 
     @overload

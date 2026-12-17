@@ -1,3 +1,3 @@
 # Series
 
-::: typol.series
+::: colbound.series

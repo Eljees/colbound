@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 
 [[package]]
@@ -105,6 +105,75 @@ sdist = { url = "https://files.pythonhosted.org/packages/76/d4/81420972a676e8ffe
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fb/e2/79c688af8b210d232694e31e59da9f6ec747bae31c3f5946e4e9b98860d5/click-8.4.2-py3-none-any.whl", hash = "sha256:e6f9f66136c816745b9d65817da91d61d957fb16e02e4dcd0552553c5a197b76", size = 119243, upload-time = "2026-06-24T17:45:13.73Z" },
 ]
+
+[[package]]
+name = "colbound"
+version = "0.1.0.dev0"
+source = { virtual = "." }
+dependencies = [
+    { name = "more-itertools" },
+    { name = "polars" },
+]
+
+[package.dev-dependencies]
+check = [
+    { name = "ruff" },
+    { name = "ty" },
+]
+dev = [
+    { name = "griffelib" },
+    { name = "mkdocs" },
+    { name = "mkdocs-material" },
+    { name = "mkdocs-nav-weight" },
+    { name = "mkdocstrings", extra = ["python"] },
+    { name = "pymdown-extensions" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "ty" },
+]
+docs = [
+    { name = "griffelib" },
+    { name = "mkdocs" },
+    { name = "mkdocs-material" },
+    { name = "mkdocs-nav-weight" },
+    { name = "mkdocstrings", extra = ["python"] },
+    { name = "pymdown-extensions" },
+]
+test = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "more-itertools", specifier = ">=8.0.0" },
+    { name = "polars", specifier = ">=1.12.0" },
+]
+
+[package.metadata.requires-dev]
+check = [
+    { name = "ruff", specifier = ">=0.15.12" },
+    { name = "ty", specifier = ">=0.0.65" },
+]
+dev = [
+    { name = "griffelib", specifier = "<2.1" },
+    { name = "mkdocs", specifier = ">=1.0" },
+    { name = "mkdocs-material", specifier = ">=1.0" },
+    { name = "mkdocs-nav-weight", specifier = ">=0.3.0" },
+    { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0" },
+    { name = "pymdown-extensions", specifier = ">=1.0" },
+    { name = "pytest", specifier = ">=9.0.0" },
+    { name = "ruff", specifier = ">=0.15.12" },
+    { name = "ty", specifier = ">=0.0.65" },
+]
+docs = [
+    { name = "griffelib", specifier = "<2.1" },
+    { name = "mkdocs", specifier = ">=1.0" },
+    { name = "mkdocs-material", specifier = ">=1.0" },
+    { name = "mkdocs-nav-weight", specifier = ">=0.3.0" },
+    { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0" },
+    { name = "pymdown-extensions", specifier = ">=1.0" },
+]
+test = [{ name = "pytest", specifier = ">=9.0.0" }]
 
 [[package]]
 name = "colorama"
@@ -641,75 +710,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/bc/0f/6d48f206dce9d7e53fe3b5ea0f0ab5800dd9d2365b2b48f736783436c43f/ty-0.0.65-py3-none-win_amd64.whl", hash = "sha256:234a321e33c7cbbfbd67bfa0b01b685dd9c21f1841781a21e5ca1fa0b25f1d5d", size = 12729355, upload-time = "2026-07-29T18:30:57.275Z" },
     { url = "https://files.pythonhosted.org/packages/96/aa/7446f7725e303cf78e058c893af1f0552b9451895454908706f4c6c3494b/ty-0.0.65-py3-none-win_arm64.whl", hash = "sha256:b9424be1ec56d93ff18609fb1c0a0a2283fe1282cd6d1c7604f97d73b94d61f2", size = 12051375, upload-time = "2026-07-29T18:31:00.579Z" },
 ]
-
-[[package]]
-name = "typol"
-version = "0.0.10"
-source = { virtual = "." }
-dependencies = [
-    { name = "more-itertools" },
-    { name = "polars" },
-]
-
-[package.dev-dependencies]
-check = [
-    { name = "ruff" },
-    { name = "ty" },
-]
-dev = [
-    { name = "griffelib" },
-    { name = "mkdocs" },
-    { name = "mkdocs-material" },
-    { name = "mkdocs-nav-weight" },
-    { name = "mkdocstrings", extra = ["python"] },
-    { name = "pymdown-extensions" },
-    { name = "pytest" },
-    { name = "ruff" },
-    { name = "ty" },
-]
-docs = [
-    { name = "griffelib" },
-    { name = "mkdocs" },
-    { name = "mkdocs-material" },
-    { name = "mkdocs-nav-weight" },
-    { name = "mkdocstrings", extra = ["python"] },
-    { name = "pymdown-extensions" },
-]
-test = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "more-itertools", specifier = ">=8.0.0" },
-    { name = "polars", specifier = ">=1.12.0" },
-]
-
-[package.metadata.requires-dev]
-check = [
-    { name = "ruff", specifier = ">=0.15.12" },
-    { name = "ty", specifier = ">=0.0.65" },
-]
-dev = [
-    { name = "griffelib", specifier = "<2.1" },
-    { name = "mkdocs", specifier = ">=1.0" },
-    { name = "mkdocs-material", specifier = ">=1.0" },
-    { name = "mkdocs-nav-weight", specifier = ">=0.3.0" },
-    { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0" },
-    { name = "pymdown-extensions", specifier = ">=1.0" },
-    { name = "pytest", specifier = ">=9.0.0" },
-    { name = "ruff", specifier = ">=0.15.12" },
-    { name = "ty", specifier = ">=0.0.65" },
-]
-docs = [
-    { name = "griffelib", specifier = "<2.1" },
-    { name = "mkdocs", specifier = ">=1.0" },
-    { name = "mkdocs-material", specifier = ">=1.0" },
-    { name = "mkdocs-nav-weight", specifier = ">=0.3.0" },
-    { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0" },
-    { name = "pymdown-extensions", specifier = ">=1.0" },
-]
-test = [{ name = "pytest", specifier = ">=9.0.0" }]
 
 [[package]]
 name = "urllib3"
