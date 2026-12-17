@@ -250,3 +250,15 @@ send_email(
 ```
 
 More examples and snippets are available [in the `tests`](./tests)
+
+## Acknowledgements
+
+Colbound is based on [Typol v0.0.10](https://github.com/pdtpartners/typol/tree/v0.0.10), developed by PDT Partners.
+The [DataFrame compatibility tests](tests/polars/test_df.py) were adapted from
+[Polars](https://github.com/pola-rs/polars).
+
+## License
+
+Colbound's original contributions are licensed under the [MIT License](LICENSE).
+Code inherited from [Typol](licenses/typol.txt) and tests adapted from [Polars](licenses/polars.txt)
+retain their respective MIT license and copyright notices.
