@@ -25,7 +25,6 @@ import more_itertools
 import polars as pl
 import polars.lazyframe.group_by
 from more_itertools import first, prepend
-from packaging.version import Version
 
 from colbound.expr import (
     AggExpr,
@@ -212,10 +211,6 @@ class LazyFrame(Generic[_S_co]):
     def collect(
         self, engine: Literal["auto", "in-memory", "streaming", "gpu"] = "auto"
     ) -> DataFrame[_S_co]:
-        pre_auto = Version(pl.__version__) < Version("1.40.0")
-        if pre_auto and engine == "auto":
-            # Older versions don't support auto
-            engine = cast(Literal["auto"], "cpu")
         df = self.dataframe.collect(engine=engine, background=False)
         return DataFrame(self.shape, df)
 
@@ -620,15 +615,12 @@ class LazyFrame(Generic[_S_co]):
         on : BoundDimension[S, _]
             Join on the same columns for the left and the right shapes based on the joint shape.
             The column must be available in both original shapes
-        how : Literal["inner", "left", "right", "full", "semi", "anti", "cross", "outer"]
+        how : Literal["inner", "left", "right", "full", "semi", "anti", "cross"]
             Type of join to apply. "anti" and "semi" joins are different in that they return the
             left shape only
         **options : JoinOptions
             Other Polars-support join options, may vary by Polars version
         """
-        if Version(pl.__version__) < Version("1.24") and (jn := options.pop("nulls_equal", None)):
-            # Pre-1.24, Polars calls this column "join_nulls"
-            options["join_nulls"] = jn  # ty: ignore[invalid-key]
         if on:
             on = tuple(_normalize_join_onables(on))
             joined = self.dataframe.join(
@@ -657,14 +649,6 @@ class LazyFrame(Generic[_S_co]):
             )
         else:
             joined = self.dataframe.join(right.dataframe, how=how, **options)
-        if (
-            Version(pl.__version__) < Version("1.31")
-            and issubclass(self.shape, AliasShape)
-            or issubclass(right.shape, AliasShape)
-        ):
-            # Older versions of Polars struggle with some of the changes in schema without resolving
-            # the lazy frame when adding columns ad-hoc with `with_columns`
-            joined = joined.collect().lazy()
         return LazyFrame["Intersection[_S_co, Q]"](self.shape & right.shape, joined)
 
     def sum(self) -> LazyFrame[_S_co]:

@@ -31,7 +31,13 @@ class FileBasedPostageRateStore(PostageRateStore):
             )
 
         return (
-            cb.LazyFrame(ScheduleRate, pl.scan_csv(FILES / "schedule.csv"))
+            cb.LazyFrame(
+                ScheduleRate,
+                pl.scan_csv(
+                    FILES / "schedule.csv",
+                    schema_overrides={"start": pl.Date, "end": pl.Date},
+                ),
+            )
             .filter(filter)
             .collect()
         )

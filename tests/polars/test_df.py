@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING, Any
 
 import colbound as cb
 import pytest
-from packaging.version import Version
 from polars.exceptions import ColumnNotFoundError
 from polars.testing import assert_frame_equal, assert_series_equal
 
@@ -493,11 +492,7 @@ def test_literal_series() -> None:
             orient="row",
         ),
         out.dataframe,
-        **(  # ty: ignore[invalid-argument-type]
-            {"atol": 0.00001}
-            if Version(pl.__version__) < Version("1.32.3")
-            else {"abs_tol": 0.00001}
-        ),
+        abs_tol=0.00001,
     )
 
 

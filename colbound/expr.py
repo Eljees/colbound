@@ -31,7 +31,6 @@ import polars as pl
 import polars.datatypes
 import polars.expr.whenthen
 from more_itertools import first
-from packaging.version import Version
 
 from colbound.series import Series
 from colbound.types import (
@@ -225,12 +224,7 @@ class Alias(Generic[_S_contra, _A, _T]):
     def construct_shape(
         self, context: pl.Schema | pl.DataFrame | pl.LazyFrame
     ) -> type[AliasShape[_A, _T]]:
-        if Version(pl.__version__) >= Version("1.40"):
-            pl_ty = pl.dtype_of(self.expr).collect_dtype(context)
-        else:
-            # Legacy compatible way of retrieving the alias's dtype
-            assert isinstance(context, (pl.DataFrame, pl.LazyFrame))
-            pl_ty = context.select(self.expr).collect_schema().dtypes()[0]
+        pl_ty = pl.dtype_of(self.expr).collect_dtype(context)
         ty = Type(cast(type[_T], pl_ty.to_python()), pl_ty)
 
         return AliasShape.of(self.name, ty)
@@ -1530,15 +1524,12 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         Translate the values in the column using the given lookup table. If the lookup fails,
         this preserves the current value, use `default` or `or_null` to change this behaviour.
         """
-        kwargs = _ReplaceKwargs()
-        if default is not None:
-            kwargs["default"] = _pl_expr(default)
-        elif or_null:
-            kwargs["default"] = None
-        replace = self.expr.replace_strict if "default" in kwargs else self.expr.replace
         mapping = self._normalize_mapping(mapping)
-
-        return IntermediateExpr(replace(mapping, **kwargs))
+        if default is not None:
+            return IntermediateExpr(self.expr.replace_strict(mapping, default=_pl_expr(default)))
+        if or_null:
+            return IntermediateExpr(self.expr.replace_strict(mapping, default=None))
+        return IntermediateExpr(self.expr.replace(mapping))
 
     def replace_to[Q: Shape, U](
         self,

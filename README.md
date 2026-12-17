@@ -13,7 +13,18 @@ Start with [how it works](#how-it-works) or jump to the [full example](#full-exa
 * [Ty](https://github.com/astral-sh/ty) type checking — built to take advantage of the latest features like intersection types
 
 
-### How it works
+## Migrating from Typol 0.0.10
+
+Colbound requires Python 3.15 or newer and Polars 2.x (`>=2.0.0,<3`).
+
+* Import the package with `import colbound as cb`.
+* Use `how="full"` for full joins. The old `how="outer"` spelling is no longer supported.
+* Pass `frame.dataframe` to consumers that accept a Polars DataFrame. Colbound no longer implements
+  the deprecated `__dataframe__` interchange protocol.
+* When reading CSV files directly with Polars, parse date columns before wrapping the frame.
+  For example, use `pl.scan_csv(path, schema_overrides={"start": pl.Date})` for an ISO date column.
+
+## How it works
 
 Define your `Shape`s with the same goal as when you'd define a `Schema` in Polars. Let's say you have a dataframe that has 4 columns:
 

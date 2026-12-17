@@ -24,7 +24,6 @@ from typing import (
 
 import more_itertools
 import polars as pl
-from polars.interchange.dataframe import PolarsDataFrame
 
 from colbound.expr import (
     AggExpr,
@@ -53,7 +52,7 @@ if TYPE_CHECKING:
     from colbound.lazy import LazyFrame
 
 CsvQuoteStyle: TypeAlias = Literal["necessary", "always", "non_numeric", "never"]
-JoinTogetherType: TypeAlias = Literal["inner", "left", "right", "full", "cross", "outer"]
+JoinTogetherType: TypeAlias = Literal["inner", "left", "right", "full", "cross"]
 JoinAgainstType: TypeAlias = Literal["semi", "anti"]
 JoinType: TypeAlias = JoinTogetherType | JoinAgainstType
 type JoinOnable[S: Shape, Q: Shape] = (
@@ -647,10 +646,6 @@ class DataFrame(Generic[_S_co]):
             line_terminator=line_terminator,
         )
 
-    def __dataframe__(self, nan_as_null: bool = False, allow_copy: bool = True) -> PolarsDataFrame:
-        """Deprecated compatibility with the Dataframe Interchange Protocol"""
-        return self.dataframe.__dataframe__(nan_as_null, allow_copy)  # ty: ignore[deprecated]
-
     def join_asof[Q: Shape](
         self,
         right: DataFrame[Q],
@@ -731,7 +726,7 @@ class DataFrame(Generic[_S_co]):
         on : BoundDimension[S, _]
             Join on the same columns for the left and the right shapes based on the joint shape.
             The column must be available in both original shapes
-        how : Literal["inner", "left", "right", "full", "semi", "anti", "cross", "outer"]
+        how : Literal["inner", "left", "right", "full", "semi", "anti", "cross"]
             Type of join to apply. "anti" and "semi" joins are different in that they return the
             left shape only
         **options : JoinOptions

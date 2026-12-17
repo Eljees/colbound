@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, Final, Literal
 
 import colbound as cb
 from colbound.expr import AliasShape
-from packaging.version import Version
 
 import polars as pl
 
@@ -203,6 +202,15 @@ def test_when() -> None:
     ).equals(_single_col_df(String.value, "spam", "eggs", None, None))
 
 
+def test_replace_unmatched_values() -> None:
+    frame = _single_col_df(Int.value, 1, 2)
+    mapping = {1: 10}
+    assert frame[Int.value.replace(mapping)].to_list() == [10, 2]
+    assert frame[Int.value.replace(mapping, default=0)].to_list() == [10, 0]
+    assert frame[Int.value.replace(mapping, default=Int.value + 1)].to_list() == [10, 3]
+    assert frame[Int.value.replace(mapping, or_null=True)].to_list() == [10, None]
+
+
 def test_str_functions() -> None:
     assert _STRS.filter(_STRS.s.value.str.contains(r"a[rm]"))[
         _STRS.s.value
@@ -222,14 +230,12 @@ def test_str_functions() -> None:
         ["foo"],
         ["b", "r"],
     ]
-    # Older Polars versions don't support splitting by regex
-    if Version(cb.expr.pl.__version__) >= Version("1.40"):
-        assert _STRS[_STRS.s.value.str.split("[oa]", literal=False)].to_list() == [
-            ["sp", "m"],
-            ["eggs"],
-            ["f", "", ""],
-            ["b", "r"],
-        ]
+    assert _STRS[_STRS.s.value.str.split("[oa]", literal=False)].to_list() == [
+        ["sp", "m"],
+        ["eggs"],
+        ["f", "", ""],
+        ["b", "r"],
+    ]
     assert _STRS[_STRS.s.value.str.extract("(.[oa].)")].to_list() == [
         "pam",
         None,
@@ -349,15 +355,13 @@ def test_date_arithmetic() -> None:
 
 
 def test_agg_arithmetic() -> None:
-    # Older Polars versions don't allow these single-column aggregations since there's no key
-    if Version(pl.__version__) >= Version("1.40"):
-        assert _INTS.agg(Int.value.sum() * 2 + 5).equals(_single_col_df(Int.value, 35))
-        assert _FLOATS.agg(Float.value.sum() ** 2 / Float.value.sum()).equals(
-            _single_col_df(Float.value, 15.641592653589793)
-        )
-        assert _STRS.agg(String.value.str.join("") + "!").equals(
-            _single_col_df(String.value, "spameggsfoobar!")
-        )
+    assert _INTS.agg(Int.value.sum() * 2 + 5).equals(_single_col_df(Int.value, 35))
+    assert _FLOATS.agg(Float.value.sum() ** 2 / Float.value.sum()).equals(
+        _single_col_df(Float.value, 15.641592653589793)
+    )
+    assert _STRS.agg(String.value.str.join("") + "!").equals(
+        _single_col_df(String.value, "spameggsfoobar!")
+    )
 
 
 def test_sort() -> None:

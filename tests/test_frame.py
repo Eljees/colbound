@@ -7,6 +7,8 @@ import pytest
 from colbound.expr import Expr
 from colbound.types import EnumOf
 
+import polars as pl
+
 if TYPE_CHECKING:
     from ty_extensions import (
         Intersection,
@@ -86,7 +88,7 @@ def test_join_df() -> None:
     left = people.join(accounts, lowered_name.on(Account.username), how="left")
     right = people.join(accounts, lowered_name.on(Account.username), how="right")
     inner = people.join(accounts, lowered_name.on(Account.username), how="inner")
-    outer = people.join(accounts, lowered_name.on(Account.username), how="outer")
+    full = people.join(accounts, lowered_name.on(Account.username), how="full")
     assert left.sort(Person.name).to_dicts() == [
         {
             "name": "Douglas",
@@ -118,7 +120,7 @@ def test_join_df() -> None:
             "email": "douglas@adams.net",
         }
     ]
-    assert outer.sort(Person.name, Account.username, nulls_last=True).to_dicts() == [
+    assert full.sort(Person.name, Account.username, nulls_last=True).to_dicts() == [
         {
             "name": "Douglas",
             "age": 42,
@@ -142,7 +144,7 @@ def test_join_lf() -> None:
     left = people.join(accounts, lowered_name.on(Account.username), how="left")
     right = people.join(accounts, lowered_name.on(Account.username), how="right")
     inner = people.join(accounts, lowered_name.on(Account.username), how="inner")
-    outer = people.join(accounts, lowered_name.on(Account.username), how="outer")
+    full = people.join(accounts, lowered_name.on(Account.username), how="full")
     assert left.sort(Person.name).collect().to_dicts() == [
         {
             "name": "Douglas",
@@ -175,7 +177,7 @@ def test_join_lf() -> None:
             "email": "douglas@adams.net",
         }
     ]
-    assert outer.sort(
+    assert full.sort(
         Person.name, Account.username, nulls_last=True
     ).collect().to_dicts() == [
         {
@@ -209,7 +211,7 @@ def test_transform_suffixed_self_join_transform_lf() -> None:
     joined = accounts.join(
         generated_accounts,
         accounts.s.username.on(generated_accounts.s(a.username)),
-        how="outer",
+        how="full",
     ).with_columns(accounts.s.username.coalesce(generated_accounts.s(a.username)))
     combined_emails = (
         cb.concat_list((a.email, generated_accounts.s(a.email)))
@@ -588,6 +590,24 @@ def test_reverse[F: _Frame](cls: F) -> None:
     ]
 
 
+def test_join_with_right_alias_stays_lazy() -> None:
+    executed = False
+
+    def observe(batch: pl.DataFrame) -> pl.DataFrame:
+        nonlocal executed
+        executed = True
+        return batch
+
+    people = cb.LazyFrame(Person, _PEOPLE)
+    source = cb.LazyFrame(Account, _ACCOUNTS).dataframe.map_batches(observe)
+    accounts = cb.LazyFrame(Account, source).with_columns(Account.username.alias("key"))
+    joined = people.join(accounts, Person.name.str.to_lowercase().on(accounts.s.key))
+
+    assert not executed
+    assert joined.collect()[Person.name].to_list() == ["Douglas"]
+    assert executed
+
+
 def test_join_df_with_aliases() -> None:
     people = cb.DataFrame(Person, _PEOPLE)
     accounts = cb.DataFrame(Account, _ACCOUNTS)
@@ -595,7 +615,7 @@ def test_join_df_with_aliases() -> None:
     left = people.join(accounts, people.s.lowered.on(Account.username), how="left")
     right = people.join(accounts, people.s.lowered.on(Account.username), how="right")
     inner = people.join(accounts, people.s.lowered.on(Account.username), how="inner")
-    outer = people.join(accounts, people.s.lowered.on(Account.username), how="outer")
+    full = people.join(accounts, people.s.lowered.on(Account.username), how="full")
     assert left.sort(Person.name).to_dicts() == [
         {
             "name": "Douglas",
@@ -637,7 +657,7 @@ def test_join_df_with_aliases() -> None:
             "email": "douglas@adams.net",
         }
     ]
-    assert outer.sort(Person.name, Account.username, nulls_last=True).to_dicts() == [
+    assert full.sort(Person.name, Account.username, nulls_last=True).to_dicts() == [
         {
             "name": "Douglas",
             "age": 42,
@@ -678,7 +698,7 @@ def test_join_df_on_projection() -> None:
     left = people.join(accounts, matchable_projection, how="left")
     right = people.join(accounts, matchable_projection, how="right")
     inner = people.join(accounts, matchable_projection, how="inner")
-    outer = people.join(accounts, matchable_projection, how="outer")
+    full = people.join(accounts, matchable_projection, how="full")
     assert left.sort(Person.name).to_dicts() == [
         {
             "name": "Douglas",
@@ -720,7 +740,7 @@ def test_join_df_on_projection() -> None:
             "email": "douglas@adams.net",
         }
     ]
-    assert outer.sort(Person.name, Account.username, nulls_last=True).to_dicts() == [
+    assert full.sort(Person.name, Account.username, nulls_last=True).to_dicts() == [
         {
             "name": "Douglas",
             "age": 42,
