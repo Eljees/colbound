@@ -35,6 +35,7 @@ dev = [
   { include-group = "test" },
 ]
 check = [
+  "license-audit>=0.16.0",
   "ruff>=0.17.6",
   "rumdl>=0.3.10",
   "tombi>=1.11.3",
@@ -63,9 +64,23 @@ source = ["colbound"]
 show_missing = true
 skip_covered = true
 
+[tool.license-audit]
+policy = "permissive"
+fail-on-unknown = true
+
+[tool.license-audit.ignored-packages]
+hypothesis = "MPL-2.0, used only for property-based tests. Colbound neither modifies nor distributes it."
+pathspec = "MPL-2.0, used only by the documentation tools. Colbound neither modifies nor distributes it."
+
 [tool.pytest.ini_options]
 addopts = "--log-level=INFO -vvv"
 testpaths = ["tests"]
 
+[tool.uv]
+preview-features = ["audit-command"]
+
 [tool.uv.build-backend]
 source-include = ["tests/**/*.py", "tests/**/*.csv", "ruff.toml", "ty.toml"]
+
+[tool.uv.audit]
+ignore-until-fixed = []

@@ -137,12 +137,26 @@ systems, production data, or external services. Follow the [security policy](SEC
 
 ## Review dependencies and licenses
 
-Update the lockfile when dependencies change. Check direct and transitive dependencies for known vulnerabilities
-and review their licenses. Prefer upgrading or replacing vulnerable packages. If no fix is available, assess
-the risk, document the scope and reason for any temporary exception, and remove it when a fix becomes available.
+Update the lockfile when dependencies change. Audit the locked versions, sync the development environment,
+and check the licenses of the installed packages.
 
-Prefer permissive licenses. Verify the license before correcting missing or inaccurate metadata.
-Assess how Colbound uses and distributes each copyleft dependency and record the reason for each approved exception.
+```sh
+uv audit --locked
+uv sync --locked
+uv run --no-sync license-audit check
+```
+
+Upgrade or replace vulnerable packages where possible. If no fix is available, assess the risk before adding
+a temporary exception to `tool.uv.audit.ignore-until-fixed` in `pyproject.toml`. Document its scope and rationale
+next to the entry. Remove the exception when a fix becomes available.
+
+The license check allows permissive licenses by default and fails on unknown licenses. Verify the license before
+correcting inaccurate metadata in `tool.license-audit.overrides` and cite the evidence for the correction.
+Assess how Colbound uses and distributes each copyleft dependency. Record the reason for each approved exception
+in `tool.license-audit.ignored-packages`. Reassess it when the license or the package's role changes.
+
+CI checks runtime licenses separately in the environment where it installs the wheel. Development exceptions
+do not apply to this check.
 
 Preserve Colbound's [MIT license](LICENSE) and the notices for [Typol](licenses/typol.txt) and
 [Polars](licenses/polars.txt).
@@ -169,9 +183,9 @@ uv run --no-sync zensical build --clean --strict
 
 ### Additional checks
 
-- If you change dependencies, [review their licenses and known vulnerabilities](#review-dependencies-and-licenses).
+- If you change dependencies, run the [dependency and license checks](#review-dependencies-and-licenses).
 - If you change types, dependencies, or packaging, repeat the compatibility and wheel steps in
-  [CI](.github/workflows/checks.yml). These steps run ty and pytest against the oldest supported Polars version
+  [CI](.github/workflows/ci.yaml). These steps run ty and pytest against the oldest supported Polars version
   and verify imports and type inference outside the checkout.
 
 See [`pyproject.toml`](pyproject.toml) for the supported Python and Polars versions.
