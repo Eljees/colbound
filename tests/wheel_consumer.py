@@ -17,6 +17,11 @@ ages = people[Person.age].to_list()
 assert_type(ages, list[int])
 assert ages == [42]
 
+assert_type(Person.age + 1, cb.EndoExpr[Person, int])
+repeated = Person.age.count().over(Person.age).gt(1)
+assert_type(repeated, cb.MesoExpr[Person, bool])
+assert people[repeated].to_list() == [False]
+
 updated = people.with_columns((Person.age + 1).alias("next_age"), Person.age.cast_out(str).alias("label"))
 assert_type(updated[updated.s.age].to_list(), list[int])
 assert_type(updated[updated.s.next_age].to_list(), list[int])

@@ -203,6 +203,18 @@ def test_join_lf() -> None:
     ]
 
 
+def test_suffixed_dimension_uses_renamed_shape() -> None:
+    renamed = cb.suffix(Person, "_other")
+    people = cb.DataFrame(Person, _PEOPLE).suffix(renamed)
+    age = renamed(Person.age)
+    assert_type(age, cb.BoundDimension[cb.Suffixed[Person], int])
+    assert age.shape is renamed
+    assert people.s.__call__(Person.age).shape is renamed
+    assert age.name == "age_other"
+    assert people[age].to_list() == [42, 80]
+    assert all(column.shape is renamed for column in renamed.shape_meta().dimensions)
+
+
 def test_transform_suffixed_self_join_transform_lf() -> None:
     """
     Test a self-join (on the same shape) sandwiched by transforms, to make sure suffixing works and
@@ -283,6 +295,11 @@ def test_str_enum() -> None:
         static_assert(is_assignable_to(TypeOf[cards[Card.suit].to_list()], list[str]))
 
     assert cards[Card.suit].to_list() == ["hearts", "clubs"]
+    lazy_suit = cards.lazy().get_column(Card.suit)
+    assert_type(lazy_suit.max(), str | None)
+    assert_type(lazy_suit.min(), str | None)
+    assert lazy_suit.max() == "clubs"
+    assert lazy_suit.min() == "hearts"
     suits = cards.filter(Card.suit.is_in([Suit.HEARTS]))[Card.suit].to_list()
     assert_type(suits, list[str])
     assert suits == ["hearts"]
@@ -329,6 +346,11 @@ def test_int_enum() -> None:
         static_assert(is_assignable_to(TypeOf[players[Player.result].first()], int | None))
 
     assert players[Player.result].to_list() == [3, 2]
+    lazy_result = players.lazy().get_column(Player.result)
+    assert_type(lazy_result.max(), int | None)
+    assert_type(lazy_result.min(), int | None)
+    assert lazy_result.max() == 3
+    assert lazy_result.min() == 2
     results = players.filter(Player.result.is_in((Result.GOLD, Result.SILVER)))[Player.result].to_list()
     assert_type(results, list[int])
     assert results == [2]
@@ -783,7 +805,7 @@ def test_join_df_on_projection() -> None:
 
 
 @data_and_lazy
-def test_with_row_index[F: _Frame](cls: F) -> None:
+def test_with_row_index(cls: _Frame[Person]) -> None:
     frame: cb.DataFrame[Person] | cb.LazyFrame[Person] = cls(Person, _PEOPLE)
     indexed = frame.with_row_index().collect()
     assert indexed.to_dicts() == [
@@ -796,7 +818,7 @@ def test_with_row_index[F: _Frame](cls: F) -> None:
 
 
 @data_and_lazy
-def test_with_custom_row_index[F: _Frame](cls: F) -> None:
+def test_with_custom_row_index(cls: _Frame[Person]) -> None:
     frame: cb.DataFrame[Person] | cb.LazyFrame[Person] = cls(Person, _PEOPLE)
     positioned = frame.with_row_index("position", 1).collect()
     assert positioned.to_dicts() == [

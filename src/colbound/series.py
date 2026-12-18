@@ -110,7 +110,7 @@ class Series[T]:
     @overload
     def to_list(self) -> list[T]: ...
 
-    def to_list(self) -> list:
+    def to_list(self) -> list[Any]:
         return self.data.to_list()
 
     @overload
@@ -120,7 +120,7 @@ class Series[T]:
     @overload
     def __iter__(self) -> Iterator[T]: ...
 
-    def __iter__(self) -> Iterator:
+    def __iter__(self) -> Iterator[object]:
         """Iterate through all the values of the series"""
         return self.data.__iter__()
 
@@ -168,15 +168,29 @@ class LazySeries[T]:
         return _collect_val(self.data.last())
 
     def count(self) -> int:
-        return _collect_val(self.data.count()) or 0
+        return cast(int | None, _collect_val(self.data.count())) or 0
 
     def sum[N: (int, float, Decimal)](self: LazySeries[N]) -> N | Literal[0]:
-        return _collect_val(self.data.sum()) or 0
+        return cast(N | None, _collect_val(self.data.sum())) or 0
 
-    def max(self) -> T | None:
+    @overload
+    def max[V: EnumOf[str]](self: LazySeries[V]) -> str | None: ...
+    @overload
+    def max[V: EnumOf[int]](self: LazySeries[V]) -> int | None: ...
+    @overload
+    def max(self) -> T | None: ...
+
+    def max(self) -> object | None:
         return _collect_val(self.data.max())
 
-    def min(self) -> T | None:
+    @overload
+    def min[V: EnumOf[str]](self: LazySeries[V]) -> str | None: ...
+    @overload
+    def min[V: EnumOf[int]](self: LazySeries[V]) -> int | None: ...
+    @overload
+    def min(self) -> T | None: ...
+
+    def min(self) -> object | None:
         return _collect_val(self.data.min())
 
     def unique(self) -> LazySeries[T]:
@@ -218,7 +232,7 @@ class LazySeries[T]:
     @overload
     def to_list(self) -> list[T]: ...
 
-    def to_list(self) -> list:
+    def to_list(self) -> list[Any]:
         return _collect(self.data).to_list()
 
     def is_empty(self) -> bool:
@@ -236,5 +250,5 @@ def _collect(lf: pl.LazyFrame) -> pl.Series:
     return lf.collect()["series"]
 
 
-def _collect_val(lf: pl.LazyFrame) -> Any | None:  # noqa: ANN401
+def _collect_val(lf: pl.LazyFrame) -> object:
     return lf.collect()["series"].first()

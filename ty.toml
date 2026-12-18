@@ -7,11 +7,17 @@ python-version = "3.15"
 
 [analysis]
 respect-type-ignore-comments = false
+strict-equality-semantics = true
+strict-generic-narrowing = true
 
 [rules]
 blanket-ignore-comment = "error"
 dynamic-function-decorator-return = "error"
+missing-type-argument = "error"
 possibly-unresolved-reference = "error"
+unsound-assignment = "error"
+unsound-return = "error"
+unsound-yield = "error"
 unused-ignore-comment = "error"
 
 [terminal]

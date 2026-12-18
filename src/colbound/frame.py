@@ -69,12 +69,16 @@ class JoinOptions(TypedDict, total=False):
 _S_co = TypeVar("_S_co", bound=Shape, covariant=True)
 
 
-def _prepare_frame_data[S: Shape](
-    values: Iterable[Mapping[str, Any]]
-    | Iterable[tuple]
+type _FrameData[S: Shape] = (
+    Iterable[Mapping[str, Any]]
+    | Iterable[tuple[object, ...]]
     | Iterable[ColumnInitializer[S, Any]]
-    | Mapping[BoundDimension[S, Any], Iterable]
-    | None,
+    | Mapping[BoundDimension[S, Any], Iterable[object]]
+)
+
+
+def _prepare_frame_data[S: Shape](
+    values: _FrameData[S] | None,
 ) -> Iterable[object] | None:
     """Convert bound columns and rows into data accepted by both Polars constructors."""
     if values is None:
@@ -113,27 +117,18 @@ class DataFrame(Generic[_S_co]):
         self,
         of: type[_S_co],
         /,
-        values: Iterable[Mapping[str, Any]]
-        | Iterable[tuple]
-        | Iterable[ColumnInitializer[_S_co, Any]]
-        | Mapping[BoundDimension[_S_co, Any], Iterable]
-        | tuple[ColumnInitializer[_S_co, Any], ...]
-        | pl.DataFrame
-        | None = None,
+        values: _FrameData[_S_co] | pl.DataFrame | None = None,
     ) -> None: ...
     @overload
-    def __init__(self, of: type[_S_co], /, values: Iterable[tuple], *, orient: Literal["row", "col"] = ...) -> None: ...
+    def __init__(
+        self, of: type[_S_co], /, values: Iterable[tuple[object, ...]], *, orient: Literal["row", "col"] = ...
+    ) -> None: ...
 
     def __init__(
         self,
         shape: type[_S_co],
         /,
-        values: Iterable[Mapping[str, Any]]
-        | Iterable[tuple]
-        | Iterable[ColumnInitializer[_S_co, Any]]
-        | Mapping[BoundDimension[_S_co, Any], Iterable]
-        | pl.DataFrame
-        | None = None,
+        values: _FrameData[_S_co] | pl.DataFrame | None = None,
         *,
         orient: Literal["row", "col"] | None = None,
     ) -> None:
@@ -174,10 +169,10 @@ class DataFrame(Generic[_S_co]):
         """Construct a series of the value of expr `s` for each row in the frame"""
         if not isinstance(s, BoundDimension):
             return Series[T](self.dataframe.select(s.expr).to_series())
-        return self.get_column(s)
+        return Series[T](self.dataframe[s.name])
 
     def get_column[T](self, s: BoundDimension[_S_co, T]) -> Series[T]:
-        return Series[T](self.dataframe[s.name])
+        return self[s]
 
     def head(self, n: int = 5) -> DataFrame[_S_co]:
         """Take only the first `n` rows"""
@@ -249,7 +244,7 @@ class DataFrame(Generic[_S_co]):
         *columns: EndoExpr[_S_co, Any],
     ) -> DataFrame[Intersection[_S_co, AliasShape[A, AT], AliasShape[B, BT], AliasShape[C, CT]]]: ...
 
-    def with_columns(self, *columns: Any) -> DataFrame[_S_co]:
+    def with_columns(self, *columns: EndoExpr[_S_co, Any] | Alias[_S_co, Any, Any]) -> DataFrame[_S_co]:
         """
         Use the provided expressions to update existing columns in the shape:
 
@@ -262,7 +257,7 @@ class DataFrame(Generic[_S_co]):
 
         If adding or dropping columns, use [`transform`][colbound.frame.DataFrame.transform] instead
         """
-        return self.lazy().with_columns(*columns).collect()
+        return self.lazy()._with_columns(columns).collect()
 
     def transform[SNew: Shape](self, shape: type[SNew], *transforms: Expr[_S_co, SNew, Any]) -> DataFrame[SNew]:
         """
@@ -350,7 +345,7 @@ class DataFrame(Generic[_S_co]):
         # Lazy import to avoid circular dependencies
         from colbound.lazy import LazyFrame  # noqa: PLC0415,RUF100
 
-        return LazyFrame.concat(shape, map(DataFrame.lazy, frames)).collect()
+        return LazyFrame.concat(shape, (frame.lazy() for frame in frames)).collect()
 
     def rechunk(self) -> DataFrame[_S_co]:
         return DataFrame(self.shape, self.dataframe.rechunk())

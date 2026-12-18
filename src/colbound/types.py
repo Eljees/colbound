@@ -37,7 +37,7 @@ class Type[T]:
     ty: type[T]
     pl_ty: pl.DataType | _PlDataTypeClass
 
-    def __call__(self, value: T) -> Expr[Any, NoShape, T]:
+    def __call__(self, value: T) -> Expr[Shape, NoShape, T]:
         """Create a literal value cast into this type, i.e. `FLOAT_32(5)` will be a f32"""
         # Avoid rescursive imports by lazily importing expr
         from colbound.expr import lit  # noqa: PLC0415,RUF100
@@ -54,7 +54,7 @@ def from_typeable[T](t: Typeable[T]) -> Type[T]:
     Colbound type
     """
     if isinstance(t, Type):
-        return t
+        return cast(Type[T], t)
     if issubclass(t, Enum):
         # ty can't see that this is `T`, only that it is `Enum`
         return cast(Type[T], enum(t))
@@ -162,7 +162,7 @@ def normalize_enum(value: object) -> object:
     """Normalize input values so enums are represented by their value rather than as `object`s"""
     match value:
         case Collection() if isinstance(next(iter(value), None), Enum):
-            return [x.value for x in value]
+            return [x.value for x in cast(Collection[Enum], value)]
         case Enum(value=v):
             return v
         case _:

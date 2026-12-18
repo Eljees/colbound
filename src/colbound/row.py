@@ -34,7 +34,7 @@ class Row[S: Shape](Mapping[str, Any]):
 
     @classmethod
     def from_struct_mapping(cls, mapping: StructMapping[S]) -> Row[S]:
-        return cls(cast(Mapping, mapping))
+        return cls(cast(Mapping[str, Any], mapping))
 
     def __init__(self, mapping: Mapping[str, Any]) -> None:
         object.__setattr__(self, "mapping", _filter_nones(mapping))

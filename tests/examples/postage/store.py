@@ -68,35 +68,29 @@ def _explode_nulls_over[S: cb.Shape, E: Enum](
     | UK     | DK          | competitor   |   15 |
     +--------+-------------+--------------+------+
     """
+
     # Unfortunately, some of the set difference and over logic doesn't seem to work well for enums,
     # getting caught in various string and integer representations of categorical. Instead, we
     # normalise to the value representation so we can do normal operations, and then cast back at
     # the end
-    ty: cb.Type = cb.UINT_8 if dimension.ty.pl_ty.is_integer() else cb.STRING
-    expr = dimension.cast_out(ty)
+    def expand[V: (int, str)](ty: cb.Type[V]) -> cb.Explosion[S, S, E]:
+        expr = dimension.cast_out(ty)
 
-    base = (
-        cb.when(expr.is_not_null())
-        # If we have a set value for this row, just put it into a list
-        .then(cb.concat_list(expr.cast_out(ty)))
-    )
+        # Keep an explicit value as a one-element list.
+        base = cb.when(expr.is_not_null()).then(cb.concat_list((expr,)))
 
-    remaining_values = (
-        cb.lit(list(enum)).cast_out(cb.list_of(ty)).list.set_difference(expr.over(*key, mapping_strategy="join"))
-    )
+        remaining_values = (
+            cb.lit(list(enum)).cast_out(cb.list_of(ty)).list.set_difference(expr.over(*key, mapping_strategy="join"))
+        )
 
-    # If we don't have a set value for this row, check if there are any conflicts (i.e.
-    # if there are any rows with set values for this key)
-    others_in_key_have_values: cb.Expr[S, cb.expr.NoShape, bool] = (
-        expr.count().over(*key, mapping_strategy="join").gt(0)
-    )
-    null_exploded = base.when(others_in_key_have_values).then(
-        # If there are, then we should expand this to all remaining values
-        remaining_values
-        # Otherwise this is left null, as we can freely match on any still without causing
-        # conflicts
-    )
-    return null_exploded.cast_out(cb.list_of(dimension.ty)).list.explode_to(dimension)
+        # Expand a null only if another row for this key has a value.
+        others_in_key_have_values: cb.Expr[S, cb.expr.NoShape, bool] = (
+            expr.count().over(*key, mapping_strategy="join").gt(0)
+        )
+        null_exploded = base.when(others_in_key_have_values).then(remaining_values)
+        return null_exploded.cast_out(cb.list_of(dimension.ty)).list.explode_to(dimension)
+
+    return expand(cb.UINT_8) if dimension.ty.pl_ty.is_integer() else expand(cb.STRING)
 
 
 DECIMAL = cb.decimal(38, 8)

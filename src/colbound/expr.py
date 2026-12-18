@@ -208,15 +208,20 @@ class AliasShape(Shape, Generic[_Name_contra, _Value_co]):
 
     @staticmethod
     def of[S: LiteralString, U](name: S, type: Typeable[U]) -> type[AliasShape[S, U]]:
-        class _AliasShape(AliasShape): ...
+        class _AliasShape(AliasShape[LiteralString, object]): ...
 
         ty = from_typeable(type)
         setattr(_AliasShape, name, Dimension(ty, name))
         _AliasShape.__name__ = f"AliasShape[Literal[{name!r}], {ty}]"
-        return _AliasShape
+        # The descriptor above binds the literal name and value type at runtime.
+        return cast(builtins.type[AliasShape[S, U]], _AliasShape)
 
 
 _A = TypeVar("_A", bound=LiteralString)
+
+# Arithmetic with a scalar adds no shape requirements, so SA defaults to Shape.
+# The shared implementations accept every input shape via contravariance
+# (Never) and leave the result value type to the overloads.
 _S_contra = TypeVar("_S_contra", bound="Shape", contravariant=True)
 _R_contra = TypeVar("_R_contra", bound="Shape", contravariant=True)
 _T = TypeVar("_T")
@@ -242,7 +247,7 @@ def dimension[T](ty: Typeable[T], name: str = "") -> Dimension[T]:
     return Dimension(from_typeable(ty), name)
 
 
-def _pl_expr(expr: AggExpr | Expr | object) -> pl.Expr:
+def _pl_expr(expr: object) -> pl.Expr:
     """Take an expression or literal and convert it into a polars expression"""
     return (
         expr.expr
@@ -251,7 +256,7 @@ def _pl_expr(expr: AggExpr | Expr | object) -> pl.Expr:
     )
 
 
-def _pl_expr_or_none(expr: AggExpr | Expr | object | None) -> pl.Expr | None:
+def _pl_expr_or_none(expr: object) -> pl.Expr | None:
     return _pl_expr(expr) if expr is not None else None
 
 
@@ -295,7 +300,7 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
         # this and there's no way to tell Polars is this to be aggregated
         return AggExpr(self.expr.alias(dimension.name))
 
-    def over[Q: Shape](
+    def over[Q: Shape = Shape](
         self,
         *exprs: ExoExpr[_S_contra, Any] | ExoExpr[Q, Any],
         order_by: Iterable[ExoExpr[_S_contra, Any] | ExoExpr[Q, Any]] | None = None,
@@ -323,24 +328,24 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
         )
 
     @overload
-    def __add__[SA: Shape](
+    def __add__[SA: Shape = Shape](
         self, other: ExoAggExpr[SA, _T] | _T
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
-    def __add__[SA: Shape, N: float | Decimal](
+    def __add__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, N], other: ExoAggExpr[SA, int] | int
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __add__[SA: Shape, N: float | Decimal](
+    def __add__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, N] | N
     ) -> MesoAggExpr[Intersection[_S_contra, SA], N]: ...
     @overload
-    def __add__[SA: Shape, D: datetime.date | datetime.datetime](
+    def __add__[D: datetime.date | datetime.datetime, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, D],
         other: ExoAggExpr[SA, datetime.timedelta] | datetime.timedelta,
     ) -> MesoAggExpr[Intersection[_S_contra, SA], D]: ...
 
-    def __add__(self, other: AggExpr | object) -> AggExpr:
+    def __add__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(self.expr + _pl_expr(other))
 
     @overload
@@ -354,33 +359,33 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
         self: AggExpr[_S_contra, _R_contra, D], other: datetime.timedelta
     ) -> MesoAggExpr[_S_contra, D]: ...
 
-    def __radd__(self, other: AggExpr | object) -> AggExpr:
+    def __radd__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(_pl_expr(other) + self.expr)
 
     @overload
-    def __sub__[SA: Shape](
+    def __sub__[SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, datetime.date | datetime.datetime],
         other: ExoAggExpr[SA, datetime.date | datetime.datetime] | datetime.date | datetime.datetime,
     ) -> MesoAggExpr[Intersection[_S_contra, SA], datetime.timedelta]: ...
     @overload
-    def __sub__[SA: Shape](
+    def __sub__[SA: Shape = Shape](
         self, other: ExoAggExpr[SA, _T] | _T
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
-    def __sub__[SA: Shape, N: float | Decimal](
+    def __sub__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, N], other: ExoAggExpr[SA, int] | int
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __sub__[SA: Shape, N: float | Decimal](
+    def __sub__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, N] | N
     ) -> MesoAggExpr[Intersection[_S_contra, SA], N]: ...
     @overload
-    def __sub__[SA: Shape, D: datetime.date | datetime.datetime](
+    def __sub__[D: datetime.date | datetime.datetime, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, D],
         other: ExoAggExpr[SA, datetime.timedelta] | datetime.timedelta,
     ) -> MesoAggExpr[Intersection[_S_contra, SA], D]: ...
 
-    def __sub__(self, other: AggExpr | object) -> AggExpr:
+    def __sub__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(self.expr - _pl_expr(other))
 
     @overload
@@ -398,23 +403,23 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
         self: AggExpr[_S_contra, _R_contra, datetime.timedelta], other: D
     ) -> MesoAggExpr[_S_contra, D]: ...
 
-    def __rsub__(self, other: AggExpr | object) -> AggExpr:
+    def __rsub__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(_pl_expr(other) - self.expr)
 
     @overload
-    def __mul__[SA: Shape](
+    def __mul__[SA: Shape = Shape](
         self, other: ExoAggExpr[SA, _T] | _T
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
-    def __mul__[SA: Shape, N: float | Decimal](
+    def __mul__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, N], other: ExoAggExpr[SA, int] | int
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __mul__[SA: Shape, N: float | Decimal](
+    def __mul__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, N] | N
     ) -> MesoAggExpr[Intersection[_S_contra, SA], N]: ...
 
-    def __mul__(self, other: AggExpr | object) -> AggExpr:
+    def __mul__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(self.expr * _pl_expr(other))
 
     @overload
@@ -424,57 +429,59 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
         self: AggExpr[_S_contra, _R_contra, N] | AggExpr[_S_contra, _R_contra, int], other: int
     ) -> MesoAggExpr[_S_contra, N]: ...
 
-    def __rmul__(self, other: AggExpr | object) -> AggExpr:
+    def __rmul__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(_pl_expr(other) * self.expr)
 
     @overload
-    def __pow__[SA: Shape](
+    def __pow__[SA: Shape = Shape](
         self, other: ExoAggExpr[SA, _T] | _T
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
-    def __pow__[SA: Shape, N: float | Decimal](
+    def __pow__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, N], other: ExoAggExpr[SA, int] | int
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __pow__[SA: Shape, N: float | Decimal](
+    def __pow__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, N] | N
     ) -> MesoAggExpr[Intersection[_S_contra, SA], N]: ...
 
-    def __pow__(self, other: AggExpr | object) -> AggExpr:
+    def __pow__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(self.expr ** _pl_expr(other))
 
     @overload
-    def __rpow__[SA: Shape](self, other: ExoAggExpr[SA, _T] | _T) -> MesoAggExpr[Intersection[_S_contra, SA], _T]: ...
+    def __rpow__[SA: Shape = Shape](
+        self, other: ExoAggExpr[SA, _T] | _T
+    ) -> MesoAggExpr[Intersection[_S_contra, SA], _T]: ...
     @overload
-    def __rpow__[SA: Shape, N: float | Decimal](
+    def __rpow__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, N], other: ExoAggExpr[SA, int] | int
     ) -> MesoAggExpr[Intersection[_S_contra, SA], N]: ...
     @overload
-    def __rpow__[SA: Shape, N: float | Decimal](
+    def __rpow__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, N] | N
     ) -> MesoAggExpr[Intersection[_S_contra, SA], N]: ...
 
-    def __rpow__(self, other: AggExpr | object) -> AggExpr:
+    def __rpow__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(_pl_expr(other) ** self.expr)
 
     @overload
-    def __truediv__[SA: Shape, N: float | Decimal](
+    def __truediv__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, N], other: ExoAggExpr[SA, N] | N
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __truediv__[SA: Shape, N: float | Decimal](
+    def __truediv__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, N], other: ExoAggExpr[SA, int] | int
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __truediv__[SA: Shape, N: float | Decimal](
+    def __truediv__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, N] | N
     ) -> MesoAggExpr[Intersection[_S_contra, SA], N]: ...
     @overload
-    def __truediv__[SA: Shape](
+    def __truediv__[SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, int] | int
     ) -> MesoAggExpr[Intersection[_S_contra, SA], float]: ...  # Ints give floats when divided
 
-    def __truediv__(self, other: AggExpr | object) -> AggExpr:
+    def __truediv__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(self.expr / _pl_expr(other))
 
     @overload
@@ -486,55 +493,55 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
         self: AggExpr[_S_contra, _R_contra, N] | AggExpr[_S_contra, _R_contra, int], other: N | int
     ) -> MesoAggExpr[_S_contra, N]: ...
 
-    def __rtruediv__(self, other: AggExpr | object) -> AggExpr:
+    def __rtruediv__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(_pl_expr(other) / self.expr)
 
     @overload
-    def __floordiv__[SA: Shape, N: float | Decimal](
+    def __floordiv__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, N], other: ExoAggExpr[SA, N] | N
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __floordiv__[SA: Shape, N: float | Decimal](
+    def __floordiv__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, N], other: ExoAggExpr[SA, int] | int
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __floordiv__[SA: Shape, N: float | Decimal](
+    def __floordiv__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, N] | N
     ) -> MesoAggExpr[Intersection[_S_contra, SA], N]: ...
     @overload
-    def __floordiv__[SA: Shape](
+    def __floordiv__[SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, int] | int
     ) -> MesoAggExpr[Intersection[_S_contra, SA], float]: ...  # Ints give floats when divided
 
-    def __floordiv__(self, other: AggExpr | object) -> AggExpr:
+    def __floordiv__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(self.expr // _pl_expr(other))
 
-    def __rfloordiv__[SA: Shape, N: (float, Decimal, int)](
+    def __rfloordiv__[N: (float, Decimal, int), SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, N] | AggExpr[_S_contra, _R_contra, int], other: N | int
     ) -> MesoAggExpr[Intersection[_S_contra, SA], N]:
         return AggExpr(_pl_expr(other) // self.expr)
 
     @overload
-    def __mod__[SA: Shape, N: float | Decimal](
+    def __mod__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, N], other: ExoAggExpr[SA, N] | N
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __mod__[SA: Shape, N: float | Decimal](
+    def __mod__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, N], other: ExoAggExpr[SA, int] | int
     ) -> AggExpr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __mod__[SA: Shape, N: float | Decimal](
+    def __mod__[N: float | Decimal, SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, N] | N
     ) -> MesoAggExpr[Intersection[_S_contra, SA], N]: ...
     @overload
-    def __mod__[SA: Shape](
+    def __mod__[SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, int] | int
     ) -> MesoAggExpr[Intersection[_S_contra, SA], float]: ...  # Ints give floats when divided
 
-    def __mod__(self, other: AggExpr | object) -> AggExpr:
+    def __mod__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(self.expr % _pl_expr(other))
 
-    def __rmod__[SA: Shape, N: (float, Decimal, int)](
+    def __rmod__[N: (float, Decimal, int), SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, N] | AggExpr[_S_contra, _R_contra, int], other: N | int
     ) -> MesoAggExpr[Intersection[_S_contra, SA], N]:
         return AggExpr(_pl_expr(other) % self.expr)
@@ -1089,22 +1096,23 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         @property
         def expr(self) -> pl.Expr: ...
 
-    def gt[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    # A literal operand adds no shape requirements to the expression.
+    def gt[SA: Shape = Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return IntermediateExpr(self.expr.gt(_pl_expr(other)))
 
-    def lt[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def lt[SA: Shape = Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return IntermediateExpr(self.expr.lt(_pl_expr(other)))
 
-    def ge[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def ge[SA: Shape = Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return IntermediateExpr(self.expr.ge(_pl_expr(other)))
 
-    def le[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def le[SA: Shape = Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return IntermediateExpr(self.expr.le(_pl_expr(other)))
 
-    def eq[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def eq[SA: Shape = Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return IntermediateExpr(self.expr.eq(_pl_expr(other)))
 
-    def ne[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def ne[SA: Shape = Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return IntermediateExpr(self.expr.ne(_pl_expr(other)))
 
     @overload
@@ -1374,7 +1382,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         return IntermediateExpr(self.expr.implode())
 
     @overload
-    def over[Q: Shape](
+    def over[Q: Shape = Shape](
         self,
         *exprs: ExoExpr[_S_contra, Any] | ExoExpr[Q, Any] | ExoExpr[Intersection[_S_contra, Q], Any],
         order_by: Iterable[ExoExpr[_S_contra, Any] | ExoExpr[Q, Any] | ExoExpr[Intersection[_S_contra, Q], Any]]
@@ -1382,7 +1390,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         mapping_strategy: Literal["group_to_rows"] = "group_to_rows",
     ) -> MesoExpr[Intersection[_S_contra, Q], _T]: ...
     @overload
-    def over[Q: Shape](
+    def over[Q: Shape = Shape](
         self,
         *exprs: ExoExpr[_S_contra, Any] | ExoExpr[Q, Any] | ExoExpr[Intersection[_S_contra, Q], Any],
         order_by: Iterable[ExoExpr[_S_contra, Any] | ExoExpr[Q, Any] | ExoExpr[Intersection[_S_contra, Q], Any]]
@@ -1392,10 +1400,10 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
 
     def over(
         self,
-        *exprs: ExoExpr,
-        order_by: Iterable | None = None,
+        *exprs: ExoExpr[Never, Any],
+        order_by: Iterable[ExoExpr[Never, Any]] | None = None,
         mapping_strategy: Literal["group_to_rows", "join"] = "group_to_rows",
-    ) -> MesoExpr:
+    ) -> MesoExpr[Never, _T] | MesoExpr[Never, builtins.list[_T]]:
         """
         Specify the expression is for the keyed group of the table. I.e.,
 
@@ -1533,43 +1541,45 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         """
         return IntermediateExpr(self.expr.cast(from_typeable(ty).pl_ty, strict=strict))
 
-    def __or__[SA: Shape](
+    def __or__[SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, bool], other: ExoExpr[SA, bool] | bool
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, bool]:
         return IntermediateExpr(self.expr | _pl_expr(other))
 
-    def __and__[SA: Shape](
+    def __and__[SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, bool], other: ExoExpr[SA, bool] | bool
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, bool]:
         return IntermediateExpr(self.expr & _pl_expr(other))
 
-    def __xor__[SA: Shape, T: (bool, int)](
+    def __xor__[T: (bool, int), SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, T], other: ExoExpr[SA, T] | T
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, T]:
         return IntermediateExpr(self.expr ^ _pl_expr(other))
 
-    def __rxor__[SA: Shape, T: (bool, int)](
+    def __rxor__[T: (bool, int), SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, T], other: T
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, T]:
         return IntermediateExpr(_pl_expr(other) ^ self.expr)
 
     @overload
-    def __add__[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
+    def __add__[SA: Shape = Shape](
+        self, other: ExoExpr[SA, _T] | _T
+    ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
-    def __add__[SA: Shape, N: float | Decimal](
+    def __add__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, int] | int
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __add__[SA: Shape, N: float | Decimal](
+    def __add__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, int], other: ExoExpr[SA, N] | N
     ) -> MesoExpr[Intersection[_S_contra, SA], N]: ...
     @overload
-    def __add__[SA: Shape, D: datetime.date | datetime.datetime](
+    def __add__[D: datetime.date | datetime.datetime, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, D],
         other: ExoExpr[SA, datetime.timedelta] | datetime.timedelta,
     ) -> MesoExpr[Intersection[_S_contra, SA], D]: ...
 
-    def __add__(self, other: Expr | object) -> Expr:
+    def __add__(self, other: object) -> MesoExpr[Never, Any]:
         return IntermediateExpr(self.expr + _pl_expr(other))
 
     @overload
@@ -1583,31 +1593,33 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         self: Expr[_S_contra, _R_contra, D], other: datetime.timedelta
     ) -> MesoExpr[_S_contra, D]: ...
 
-    def __radd__(self, other: Expr | object) -> Expr:
+    def __radd__(self, other: object) -> MesoExpr[Never, Any]:
         return IntermediateExpr(_pl_expr(other) + self.expr)
 
     @overload
-    def __sub__[SA: Shape](
+    def __sub__[SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, datetime.date | datetime.datetime],
         other: ExoExpr[SA, datetime.date | datetime.datetime] | datetime.date | datetime.datetime,
     ) -> MesoExpr[Intersection[_S_contra, SA], datetime.timedelta]: ...
     @overload
-    def __sub__[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
+    def __sub__[SA: Shape = Shape](
+        self, other: ExoExpr[SA, _T] | _T
+    ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
-    def __sub__[SA: Shape, N: float | Decimal](
+    def __sub__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, int] | int
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __sub__[SA: Shape, N: float | Decimal](
+    def __sub__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, int], other: ExoExpr[SA, N] | N
     ) -> MesoExpr[Intersection[_S_contra, SA], N]: ...
     @overload
-    def __sub__[SA: Shape, D: datetime.date | datetime.datetime](
+    def __sub__[D: datetime.date | datetime.datetime, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, D],
         other: ExoExpr[SA, datetime.timedelta] | datetime.timedelta,
     ) -> MesoExpr[Intersection[_S_contra, SA], D]: ...
 
-    def __sub__(self, other: Expr | object) -> Expr:
+    def __sub__(self, other: object) -> MesoExpr[Never, Any]:
         return IntermediateExpr(self.expr - _pl_expr(other))
 
     @overload
@@ -1625,21 +1637,23 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         self: Expr[_S_contra, _R_contra, datetime.timedelta], other: D
     ) -> MesoExpr[_S_contra, D]: ...
 
-    def __rsub__(self, other: Expr | object) -> Expr:
+    def __rsub__(self, other: object) -> MesoExpr[Never, Any]:
         return IntermediateExpr(_pl_expr(other) - self.expr)
 
     @overload
-    def __mul__[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
+    def __mul__[SA: Shape = Shape](
+        self, other: ExoExpr[SA, _T] | _T
+    ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
-    def __mul__[SA: Shape, N: float | Decimal](
+    def __mul__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, int] | int
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __mul__[SA: Shape, N: float | Decimal](
+    def __mul__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, int], other: ExoExpr[SA, N] | N
     ) -> MesoExpr[Intersection[_S_contra, SA], N]: ...
 
-    def __mul__(self, other: Expr | object) -> Expr:
+    def __mul__(self, other: object) -> MesoExpr[Never, Any]:
         return IntermediateExpr(self.expr * _pl_expr(other))
 
     @overload
@@ -1647,21 +1661,23 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
     @overload
     def __rmul__[N: (float, Decimal)](self: Expr[_S_contra, _R_contra, N], other: int) -> MesoExpr[_S_contra, N]: ...
 
-    def __rmul__(self, other: Expr | object) -> Expr:
+    def __rmul__(self, other: object) -> MesoExpr[Never, Any]:
         return IntermediateExpr(_pl_expr(other) * self.expr)
 
     @overload
-    def __pow__[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
+    def __pow__[SA: Shape = Shape](
+        self, other: ExoExpr[SA, _T] | _T
+    ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
-    def __pow__[SA: Shape, N: float | Decimal](
+    def __pow__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, int] | int
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __pow__[SA: Shape, N: float | Decimal](
+    def __pow__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, int], other: ExoExpr[SA, N] | N
     ) -> MesoExpr[Intersection[_S_contra, SA], N]: ...
 
-    def __pow__(self, other: Expr | object) -> Expr:
+    def __pow__(self, other: object) -> MesoExpr[Never, Any]:
         return IntermediateExpr(self.expr ** _pl_expr(other))
 
     def __rpow__[N: float | Decimal](
@@ -1670,23 +1686,23 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         return IntermediateExpr(_pl_expr(other) ** self.expr)
 
     @overload
-    def __truediv__[SA: Shape, N: float | Decimal](
+    def __truediv__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, N] | N
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __truediv__[SA: Shape, N: float | Decimal](
+    def __truediv__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, int] | int
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __truediv__[SA: Shape, N: float | Decimal](
+    def __truediv__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, int], other: ExoExpr[SA, N] | N
     ) -> MesoExpr[Intersection[_S_contra, SA], N]: ...
     @overload
-    def __truediv__[SA: Shape](
+    def __truediv__[SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, int], other: ExoExpr[SA, int] | int
     ) -> MesoExpr[Intersection[_S_contra, SA], float]: ...  # Ints give floats when divided
 
-    def __truediv__(self, other: Expr | object) -> Expr:
+    def __truediv__(self, other: object) -> MesoExpr[Never, Any]:
         return IntermediateExpr(self.expr / _pl_expr(other))
 
     @overload
@@ -1699,27 +1715,27 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         self: Expr[_S_contra, _R_contra, N] | Expr[_S_contra, _R_contra, int], other: N | int
     ) -> MesoExpr[_S_contra, N]: ...
 
-    def __rtruediv__(self, other: Expr | object) -> Expr:
+    def __rtruediv__(self, other: object) -> MesoExpr[Never, Any]:
         return IntermediateExpr(_pl_expr(other) / self.expr)
 
     @overload
-    def __floordiv__[SA: Shape, N: float | Decimal](
+    def __floordiv__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, N] | N
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __floordiv__[SA: Shape, N: float | Decimal](
+    def __floordiv__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, int] | int
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __floordiv__[SA: Shape, N: float | Decimal](
+    def __floordiv__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, int], other: ExoExpr[SA, N] | N
     ) -> MesoExpr[Intersection[_S_contra, SA], N]: ...
     @overload
-    def __floordiv__[SA: Shape](
+    def __floordiv__[SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, int], other: ExoExpr[SA, int] | int
     ) -> MesoExpr[Intersection[_S_contra, SA], int]: ...
 
-    def __floordiv__(self, other: Expr | object) -> Expr:
+    def __floordiv__(self, other: object) -> MesoExpr[Never, Any]:
         return IntermediateExpr(self.expr // _pl_expr(other))
 
     def __rfloordiv__[N: (float, Decimal, int)](
@@ -1728,23 +1744,23 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         return IntermediateExpr(_pl_expr(other) // self.expr)
 
     @overload
-    def __mod__[SA: Shape, N: float | Decimal](
+    def __mod__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, N] | N
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __mod__[SA: Shape, N: float | Decimal](
+    def __mod__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, int] | int
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, N]: ...
     @overload
-    def __mod__[SA: Shape, N: float | Decimal](
+    def __mod__[N: float | Decimal, SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, int], other: ExoExpr[SA, N] | N
     ) -> MesoExpr[Intersection[_S_contra, SA], N]: ...
     @overload
-    def __mod__[SA: Shape](
+    def __mod__[SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, int], other: ExoExpr[SA, int] | int
     ) -> MesoExpr[Intersection[_S_contra, SA], int]: ...
 
-    def __mod__(self, other: Expr | object) -> Expr:
+    def __mod__(self, other: object) -> MesoExpr[Never, Any]:
         return IntermediateExpr(self.expr % _pl_expr(other))
 
     def __rmod__[N: (float, Decimal, int)](
@@ -1845,7 +1861,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
     @overload
     def on[Q: Shape](self, other: ExoExpr[Q, _T]) -> JoinOn[_S_contra, Q, _T]: ...
 
-    def on(self, other: ExoExpr | None = None) -> JoinOn:
+    def on(self, other: ExoExpr[Never, _T] | None = None) -> JoinOn[_S_contra, Never, _T]:
         return JoinOn(self, other if other is not None else self)
 
     def all(
@@ -2036,7 +2052,9 @@ class When(Generic[_S_contra]):
     @overload
     def then[T: Value](self, then: T) -> PartialConditional[_S_contra, Never, T]: ...
 
-    def then[SA: Shape, R: Shape, T](self, then: Expr | T) -> PartialConditional[Intersection[_S_contra, SA], R, T]:
+    def then[SA: Shape, R: Shape, T](
+        self, then: Expr[SA, R, T] | T
+    ) -> PartialConditional[Intersection[_S_contra, SA], R, T]:
         return PartialConditional(pl.when(c.expr for c in self.conditions).then(_expr_or_lit(then).expr))
 
     @overload
@@ -2047,7 +2065,7 @@ class When(Generic[_S_contra]):
     def otherwise[T: Value](self, otherwise: T) -> PartialConditional[_S_contra, Never, T]: ...
 
     def otherwise[SA: Shape, R: Shape, T](
-        self, otherwise: Expr | T
+        self, otherwise: Expr[SA, R, T] | T
     ) -> PartialConditional[Intersection[_S_contra, SA], R, T]:
         return PartialConditional(pl.when((~all_horizontal(self.conditions)).expr).then(_expr_or_lit(otherwise).expr))
 
@@ -2092,7 +2110,9 @@ class ChainedWhen(Generic[_S_contra, _R_contra, _T]):
     @overload
     def then(self, then: _T) -> PartialConditional[_S_contra, _R_contra, _T]: ...
 
-    def then[SA: Shape](self, then: Expr | _T) -> PartialConditional[Intersection[_S_contra, SA], _R_contra, _T]:
+    def then[SA: Shape](
+        self, then: ExoExpr[SA, _T] | _T
+    ) -> PartialConditional[Intersection[_S_contra, SA], _R_contra, _T]:
         return PartialConditional(self.expr.then(_expr_or_lit(then).expr))
 
 
@@ -2260,25 +2280,25 @@ class Suffixed[S: Shape](Shape):
         return {s.name: f"{s.name}{cls.suffix}" for s in cls.shape.shape_meta().dimensions}
 
     def __new__[T](cls, dim: BoundDimension[S, T]) -> BoundDimension[Self, T]:
-        return BoundDimension[Any, T](dim.shape, dim.ty, dim.name + cls.suffix)
+        return BoundDimension(cls, dim.ty, dim.name + cls.suffix)
 
     @classmethod
     def __call__[T](cls, dim: BoundDimension[S, T]) -> BoundDimension[Self, T]:
-        return cls.__new__(dim)  # ty: ignore[missing-argument,invalid-argument-type]
+        return cls.__new__(cls, dim)
 
     @classmethod
-    def shape_meta(cls) -> ShapeMeta:
+    def shape_meta(cls) -> ShapeMeta[Self]:
         return SuffixedShapeMeta(cls) if cls.__bases__ == (Suffixed,) else super().shape_meta()
 
 
 @dataclasses.dataclass(frozen=True)
-class SuffixedShapeMeta[S: Shape](ShapeMeta[Suffixed[S]]):
+class SuffixedShapeMeta[S: Suffixed[Any]](ShapeMeta[S]):
     """Similar to `ShapeMeta`, but handle renaming the dimensions with the suffix"""
 
-    shape: type[Suffixed[S]]
+    shape: type[S]
 
     @property
-    def dimensions(self) -> Iterable[BoundDimension[Suffixed, Any]]:
+    def dimensions(self) -> Iterable[BoundDimension[S, Any]]:
         """Iterate through the dimensions defined in the shape"""
         for dimension in self.shape.shape.shape_meta().dimensions:
             yield dataclasses.replace(dimension, name=dimension.name + self.shape.suffix, shape=self.shape)
@@ -2315,11 +2335,12 @@ def suffix[S: Shape](shape: type[S], suffix: str | None = None) -> type[Suffixed
     """
     with_shape, with_suffix = shape, suffix
 
-    class SuffixedShape(Suffixed):
+    class SuffixedShape(Suffixed[Shape]):
         shape = with_shape
         suffix = with_suffix or shape.__qualname__
 
-    return SuffixedShape
+    # The local subclass captures this call's shape through its class attribute.
+    return cast(type[Suffixed[S]], SuffixedShape)
 
 
 _P_invariant = TypeVar("_P_invariant", bound="Shape")

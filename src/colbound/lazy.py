@@ -29,7 +29,6 @@ from colbound.expr import (
     Alias,
     AliasShape,
     BoundDimension,
-    ColumnInitializer,
     EndoAggExpr,
     EndoExpr,
     ExoExpr,
@@ -49,6 +48,7 @@ from colbound.frame import (
     JoinOptions,
     JoinTogetherType,
     JoinType,
+    _FrameData,
     _prepare_frame_data,
     enforce_shape,
 )
@@ -74,26 +74,18 @@ class LazyFrame(Generic[_S_co]):
         self,
         of: type[_S_co],
         /,
-        values: Iterable[Mapping[str, Any]]
-        | Iterable[ColumnInitializer[_S_co, Any]]
-        | Mapping[BoundDimension[_S_co, Any], Iterable]
-        | Iterable[tuple]
-        | pl.LazyFrame
-        | None = None,
+        values: _FrameData[_S_co] | pl.LazyFrame | None = None,
     ) -> None: ...
     @overload
-    def __init__(self, of: type[_S_co], /, values: Iterable[tuple], *, orient: Literal["row", "col"] = ...) -> None: ...
+    def __init__(
+        self, of: type[_S_co], /, values: Iterable[tuple[object, ...]], *, orient: Literal["row", "col"] = ...
+    ) -> None: ...
 
     def __init__(
         self,
         shape: type[_S_co],
         /,
-        values: Iterable[Mapping[str, Any]]
-        | Iterable[tuple]
-        | Iterable[ColumnInitializer[_S_co, Any]]
-        | Mapping[BoundDimension[_S_co, Any], Iterable]
-        | pl.LazyFrame
-        | None = None,
+        values: _FrameData[_S_co] | pl.LazyFrame | None = None,
         *,
         orient: Literal["row", "col"] | None = None,
     ) -> None:
@@ -220,6 +212,9 @@ class LazyFrame(Generic[_S_co]):
 
         If adding or dropping columns, use [`transform`][colbound.lazy.LazyFrame.transform] instead
         """
+        return self._with_columns(columns)
+
+    def _with_columns(self, columns: Sequence[EndoExpr[_S_co, Any] | Alias[_S_co, Any, Any]]) -> LazyFrame[_S_co]:
         df = self.dataframe.with_columns(c.expr for c in columns)
         shape = self.shape
         for column in columns:
@@ -416,7 +411,7 @@ class LazyFrame(Generic[_S_co]):
         [see `expr.suffix`][colbound.expr.suffix] for more info on shape suffixing
         """
         suffixed = suffixed or suffix(self.shape)
-        return LazyFrame[Any](suffixed, self.dataframe.rename(suffixed.mapping_to()))
+        return LazyFrame(suffixed, self.dataframe.rename(suffixed.mapping_to()))
 
     def pipe[**P, T](self, function: Callable[Concatenate[Self, P], T], *args: P.args, **kwargs: P.kwargs) -> T:
         return function(self, *args, **kwargs)

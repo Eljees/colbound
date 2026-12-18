@@ -15,7 +15,7 @@ import random
 from collections.abc import Collection, Iterator, Mapping
 from datetime import date, datetime, timedelta
 from io import BytesIO
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Never
 
 import polars as pl
 import pytest
@@ -34,7 +34,7 @@ class IntInt(cb.Shape):
 
 
 @pytest.mark.parametrize("input", [None, (), [], {}])
-def test_init_empty(input: Collection | None) -> None:
+def test_init_empty(input: Collection[Never] | None) -> None:
     # test various flavours of empty init
     df = cb.DataFrame(IntInt, input)
     assert df.is_empty()
@@ -505,7 +505,7 @@ def test_from_generator_or_iterable() -> None:
     # generator function
     def gen[T: (int, str)](n: int, converter: Callable[[int], T]) -> Iterator[tuple[T, int, int, int]]:
         for i in range(n):
-            yield converter(i), 1 * i, 2**i, 3**i
+            yield converter(i), i, int(2**i), int(3**i)
 
     def gen_named(n: int) -> Iterator[Mapping[str, Any]]:
         for i in range(n):
