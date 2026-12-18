@@ -1,17 +1,18 @@
-from collections.abc import Callable, Iterable
 from enum import Enum
 from typing import TYPE_CHECKING, Final, Literal, assert_type
 
-import polars as pl
 import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
+lazy import polars as pl
 
 import colbound as cb
-from colbound.expr import Expr
-from colbound.types import EnumOf
+lazy from colbound.expr import Expr
+lazy from colbound.types import EnumOf
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
     from ty_extensions import (
         Intersection,
         static_assert,
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
 
 type _Frame[S: cb.Shape] = type[cb.DataFrame[S] | cb.LazyFrame[S]]
 
-data_and_lazy = pytest.mark.parametrize(["cls"], [[cb.DataFrame], [cb.LazyFrame]])
+data_and_lazy = pytest.mark.parametrize("cls", [cb.DataFrame, cb.LazyFrame])
 
 
 class Person(cb.Shape):
@@ -54,6 +55,17 @@ def test_construct_from_empty_tuple[F: _Frame](cls: F) -> None:
     frame = cls(Person, ()).collect().dataframe
     assert frame.is_empty()
     assert frame.schema == Person.shape_meta().schema
+
+
+def test_conflicting_aggregation_key() -> None:
+    people = cb.LazyFrame(Person, _PEOPLE)
+    with pytest.raises(AssertionError, match=r"aggregate and group by same dimensions.*age"):
+        people.agg_transform(Person, Person.age, Person.age.sum())
+
+
+def test_dimension_requires_owner() -> None:
+    with pytest.raises(AssertionError, match="owning shape"):
+        cb.dimension(int).__get__(None, None)
 
 
 @data_and_lazy
@@ -216,10 +228,7 @@ def test_suffixed_dimension_uses_renamed_shape() -> None:
 
 
 def test_transform_suffixed_self_join_transform_lf() -> None:
-    """
-    Test a self-join (on the same shape) sandwiched by transforms, to make sure suffixing works and
-    transforms on the resultant shapes are typed well
-    """
+    """Check that renamed columns retain their types through a self-join and two transforms."""
     people = cb.LazyFrame(Person, _PEOPLE)
     accounts = cb.LazyFrame(Account, _ACCOUNTS)
     generated_accounts = people.transform(
@@ -259,9 +268,9 @@ def test_enum_requires_one_value_type() -> None:
         FIRST = 1
         SECOND = "two"
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Empty must have exactly one value type"):
         cb.dimension(Empty)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Mixed must have exactly one value type"):
         cb.dimension(Mixed)
 
 
@@ -551,10 +560,7 @@ def test_antijoin_df() -> None:
 
 @data_and_lazy
 def test_default_sort[F: _Frame](cls: F) -> None:
-    """
-    By default, sorting should be in order of definition, since this is well defined and controlled
-    by the user in Colbound
-    """
+    """Sort by the order in which dimensions were declared."""
     people = cls(
         Person,
         [("William", 81), ("Douglas", 43), ("William", 80), ("Douglas", 42)],

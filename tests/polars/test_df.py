@@ -1,5 +1,4 @@
-"""
-Use Polars' DataFrame tests to check compatibility
+"""Use Polars DataFrame tests to check compatibility.
 
 source: https://github.com/pola-rs/polars/blob/main/py-polars/tests/unit/dataframe/test_df.py
 
@@ -12,7 +11,6 @@ This has been modified to:
 from __future__ import annotations
 
 import random
-from collections.abc import Collection, Iterator, Mapping
 from datetime import date, datetime, timedelta
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, Never
@@ -25,7 +23,7 @@ from polars.testing import assert_frame_equal, assert_series_equal
 import colbound as cb
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection, Iterator, Mapping
 
 
 class IntInt(cb.Shape):
@@ -33,10 +31,10 @@ class IntInt(cb.Shape):
     b = cb.dimension(int)
 
 
-@pytest.mark.parametrize("input", [None, (), [], {}])
-def test_init_empty(input: Collection[Never] | None) -> None:
+@pytest.mark.parametrize("values", [None, (), [], {}])
+def test_init_empty(values: Collection[Never] | None) -> None:
     # test various flavours of empty init
-    df = cb.DataFrame(IntInt, input)
+    df = cb.DataFrame(IntInt, values)
     assert df.is_empty()
 
 
@@ -66,7 +64,7 @@ def test_column_selection() -> None:
     assert_series_equal(df.get_column(IntFloatStr.b).data, b)
 
     with pytest.raises(ColumnNotFoundError, match="other_column"):
-        df.get_column(OtherShape.other_column)  # ty: ignore[invalid-argument-type]
+        df.get_column(OtherShape.other_column)  # ty: ignore[invalid-argument-type]  # Exercise a foreign column at runtime.
 
 
 def test_mixed_sequence_selection() -> None:
@@ -110,7 +108,7 @@ def test_sort_maintain_order() -> None:
 
 
 @pytest.mark.parametrize("nulls_last", [False, True], ids=["nulls_first", "nulls_last"])
-def test_sort_maintain_order_descending_repeated_nulls(nulls_last: bool) -> None:
+def test_sort_maintain_order_descending_repeated_nulls(*, nulls_last: bool) -> None:
     got = (
         cb.LazyFrame(
             i := IntInt,
@@ -341,6 +339,7 @@ class DatetimeTriplet(cb.Shape):
 
 
 def test_duration_arithmetic() -> None:
+    # ruff: ignore[DTZ001]  # Match the timezone-naive Polars Datetime columns in this test.
     df = cb.DataFrame(
         d := DatetimeTriplet,
         (
@@ -352,6 +351,7 @@ def test_duration_arithmetic() -> None:
     d1 = cb.duration(days=3, microseconds=987000)
     d2 = cb.duration(days=6, milliseconds=987)
 
+    # ruff: ignore[DTZ001]  # Match the timezone-naive Polars Datetime columns in this test.
     assert_frame_equal(
         df.with_columns((df.s.a + d1).to(d.b), (df.s.a + d2).to(d.c)).dataframe,
         pl.DataFrame(
@@ -425,6 +425,7 @@ class FloatIntStrDatetimeFloat(FloatIntStrDatetime):
 
 
 def test_literal_series() -> None:
+    # ruff: ignore[DTZ001]  # Match the timezone-naive Polars Datetime columns in this test.
     df = cb.DataFrame(
         s := FloatIntStrDatetime,
         (
@@ -449,6 +450,7 @@ def test_literal_series() -> None:
         "d": pl.Datetime("ns"),
         "e": pl.Float32,
     }
+    # ruff: ignore[DTZ001]  # Match the timezone-naive Polars Datetime columns in this test.
     assert_frame_equal(
         pl.DataFrame(
             [
@@ -561,6 +563,7 @@ class SensorData(cb.Shape):
 
 
 def test_join_dates() -> None:
+    # ruff: ignore[DTZ001]  # Match the timezone-naive Polars Datetime columns in this test.
     dts_in = cb.datetime_range(
         datetime(2021, 6, 24),
         datetime(2021, 6, 24, 10, 0, 0),

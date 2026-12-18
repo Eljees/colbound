@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Iterator
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
+lazy from collections.abc import Iterator
 
 import polars as pl
 
 from colbound.types import EnumOf, Typeable, from_typeable
+lazy from colbound.expr import BoundSeries
 
 if TYPE_CHECKING:
-    from colbound.expr import BoundDimension, BoundSeries, Shape
+    from colbound.expr import BoundDimension, Shape
 
 
 @dataclasses.dataclass(frozen=True)
@@ -20,9 +21,6 @@ class Series[T]:
     data: pl.Series
 
     def to[S: Shape](self, dimension: BoundDimension[S, T]) -> BoundSeries[S, T]:
-        # Lazy import to avoid circular dependencies
-        from colbound.expr import BoundSeries  # noqa: PLC0415,RUF100
-
         return BoundSeries(pl.lit(self.data.alias(dimension.name).cast(dimension.ty.pl_ty)))
 
     @overload
@@ -121,14 +119,22 @@ class Series[T]:
     def __iter__(self) -> Iterator[T]: ...
 
     def __iter__(self) -> Iterator[object]:
-        """Iterate through all the values of the series"""
+        """Iterate over the column in row order.
+
+        Returns:
+            An iterator of Python values, using the underlying values of enum members.
+        """
         return self.data.__iter__()
 
     def is_empty(self) -> bool:
         return self.data.is_empty()
 
     def __len__(self) -> int:
-        """The number of values in the series"""
+        """Count the elements in the series.
+
+        Returns:
+            The length of the column, including nulls.
+        """
         return len(self.data)
 
     def any(self) -> bool:
@@ -138,12 +144,7 @@ class Series[T]:
 
 @dataclasses.dataclass(frozen=True)
 class LazySeries[T]:
-    """
-    Represents the values of a column, all of which have type `T`, for a lazy frame (not yet
-    realized). Colbound needs this since it's annoying to have to create an intermediate shape for a
-    single column of a lazy frame like Polars does, so we want to be able to represent these ad-hoc
-    frames succinctly
-    """
+    """Represent a single column whose values will be computed on collection."""
 
     data: pl.LazyFrame
 

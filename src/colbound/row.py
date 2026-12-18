@@ -16,9 +16,7 @@ def _filter_nones(mapping: Mapping[str, Any]) -> Mapping[str, Any]:
 
 @dataclasses.dataclass(frozen=True)
 class Row[S: Shape](Mapping[str, Any]):
-    """
-    Represents a single entry across columns in a `DataFrame`. Use `Entry.of` for
-    constructing `Row`s in a somewhat type-safe manner
+    """Read typed values from a single row using the dimensions of its shape.
 
     Unlike full `Entry`s, `Row`s can be built from a `DataFrame` with `iter_rows()` since they don't
     require a reified shape; in essence `Row`s come from `DataFrame`s, whereas `Entry`s can be put
@@ -40,11 +38,19 @@ class Row[S: Shape](Mapping[str, Any]):
         object.__setattr__(self, "mapping", _filter_nones(mapping))
 
     def __iter__(self) -> Iterator[str]:
-        """Iterate through the present columns"""
+        """Iterate over the columns present in the row.
+
+        Returns:
+            An iterator of column names with non-null values.
+        """
         return iter(self.keys())
 
     def __len__(self) -> int:
-        """The number of present columns"""
+        """Count the columns present in the row.
+
+        Returns:
+            The number of non-null entries.
+        """
         return len(self.mapping)
 
     @overload
@@ -59,9 +65,13 @@ class Row[S: Shape](Mapping[str, Any]):
     def __getitem__[T](self, dim: BoundDimension[S, T] | str) -> T: ...
 
     def __getitem__(self, dim: BoundDimension[S, Any] | str) -> object:
-        """
-        Retrieve column from row. This will raise a `KeyError` if the column is not set (i.e. null)
-        for this row. To get a `None` value, use `.get(...)`
+        """Read a column by name or dimension.
+
+        Returns:
+            The stored value. Use `get` to supply a fallback for nulls.
+
+        Raises:
+            KeyError: The column is missing or null.
         """
         name = dim if isinstance(dim, str) else dim.name
         if (value := self.mapping[name]) is None:
@@ -81,11 +91,13 @@ class Row[S: Shape](Mapping[str, Any]):
     @overload
     def get[T, U](self, dim: BoundDimension[S, T] | str, default: U) -> T | U: ...
 
-    def get[U](self, dim: BoundDimension[S, Any] | str, *args: U, **kwargs: U) -> object:  # ty: ignore[incompatible-method-override]
-        """
-        Retrieve column from row, returning `None` or `default=` if the column is unset (i.e. null)
-        for this row. To avoid handling `None`s, use `row[Shape.col]`, although note that will raise
-        an error if the column is unset
+    def get[U](  # ty: ignore[incompatible-method-override]  # Dimension keys refine Mapping.get.
+        self, dim: BoundDimension[S, Any] | str, *args: U, **kwargs: U
+    ) -> object:
+        """Look up a column with an optional default.
+
+        Returns:
+            The stored value, or the default for a missing or null column.
         """
         name = dim if isinstance(dim, str) else dim.name
         return super().get(name, *args, **kwargs)
@@ -100,34 +112,39 @@ class Row[S: Shape](Mapping[str, Any]):
         return self.mapping.keys()
 
     def entry(self, shape: type[S]) -> Entry[S]:
-        """Create an `Entry` with reified (run-time) shape information for construction of a dataframe"""
+        """Attach a runtime shape to this row.
+
+        Returns:
+            An entry suitable for constructing a frame of that shape.
+        """
         return Entry(self.mapping, shape)
 
 
 @dataclasses.dataclass(frozen=True)
 class Entry[S: Shape](Row[S]):
-    """
-    A row with shape information, useful for initializing a dataframe with an explicit schema
-    rather than just representing an existing row. Use `Entry.of` for constructing DataFrames out of
-    Python values in a somewhat type-safe manner
-
-    Named `Entry` as it's something you're entering into a dataframe than just retrieving
-    """
+    """Pair a row with the shape used to construct a frame."""
 
     # Entries are rows that reify their shape, so dataframes built from them can know their schema
     shape: type[S]
 
     @staticmethod
     def of[T: Shape](*initializers: Initializer[T, Any], partial: bool = False) -> Entry[T]:
-        """
-        Construct a row out of type checked `Intializer`s for a shape:
+        """Build a row from typed column initializers.
 
         ```python
-        Entry.of(  # creates a Entry[Account]
+        Entry.of(  # creates an Entry[Account]
             Account.name.set(account_name),  # ensures `account_name: str`
             Account.code.set(account_code),  # ensures `account_code: int`
         )
         ```
+
+        Returns:
+            An entry bound to the shared shape of the initializers.
+
+        Raises:
+            ValueError: No initializers were given.
+            TypeError: The dimensions belong to different shapes.
+            AttributeError: A required dimension is missing and `partial` is false.
         """
         if not initializers:
             raise ValueError("Columns must be provided to initialize a row")
@@ -143,16 +160,22 @@ class Entry[S: Shape](Row[S]):
 
     @classmethod
     def partial[T: Shape](cls, *initializers: Initializer[T, Any]) -> Entry[T]:
-        """
-        Construct a row out of type checked `Intializer`s for a shape:
+        """Build a row that may omit some dimensions.
 
         ```python
-        Entry.partial(  # creates a Entry[Account]
+        Entry.partial(  # creates an Entry[Account]
             Account.name.set(account_name),  # ensures `account_name: str`
             Account.code.set(account_code),  # ensures `account_code: int`
         )
         ```
 
         This allows some columns to be left unset
+
+        Returns:
+            An entry containing the supplied values.
+
+        Raises:
+            ValueError: No initializers were given.
+            TypeError: The dimensions belong to different shapes.
         """
         return cls.of(*initializers, partial=True)

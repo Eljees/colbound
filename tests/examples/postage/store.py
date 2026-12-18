@@ -3,9 +3,9 @@ from __future__ import annotations
 import dataclasses
 import datetime
 from abc import ABC, abstractmethod
-from collections.abc import Collection
 from enum import Enum
 from typing import Any
+lazy from collections.abc import Collection
 
 import colbound as cb
 
@@ -32,10 +32,7 @@ class ScheduleQuery:
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
 class ClientRateQuery(ScheduleQuery):
-    """
-    Not queryable in its own right, but useful for constructing a hot rate query before you know
-    whether it's an Actual or Indicative query
-    """
+    """Describe a client rate request before choosing the rate source."""
 
     client: Collection[str] | None = None
 
@@ -43,10 +40,7 @@ class ClientRateQuery(ScheduleQuery):
 def _explode_nulls_over[S: cb.Shape, E: Enum](
     dimension: cb.BoundDimension[S, E], enum: Collection[E], *key: cb.ExoExpr[S, Any]
 ) -> cb.Explosion[S, S, E]:
-    """
-    Explode any rows with null values into all the remaining values that haven't been explcitly
-    set, over the search key. In the following example, one row is defined with a `null`
-    customer relationship:
+    """Expand nulls into the remaining enum values for each key.
 
     +--------+-------------+--------------+------+
     | origin | destination | relationship | rate |
@@ -67,6 +61,9 @@ def _explode_nulls_over[S: cb.Shape, E: Enum](
     | UK     | DK          | individual   |   15 |
     | UK     | DK          | competitor   |   15 |
     +--------+-------------+--------------+------+
+
+    Returns:
+        An explosion that fills gaps without duplicating explicitly listed values.
     """
 
     # Unfortunately, some of the set difference and over logic doesn't seem to work well for enums,
@@ -125,9 +122,10 @@ class PostageRateStore(ABC):
     def negotiated_discounts(self, query: ClientRateQuery) -> cb.DataFrame[NegotiatedDiscount]: ...
 
     def rates(self, query: ClientRateQuery) -> cb.DataFrame[PostageRate]:
-        """
-        Return a full rates table for a given query, combining the schedule and negotiated
-        discounts
+        """Combine scheduled rates with negotiated discounts.
+
+        Returns:
+            The postage rates applicable to the client and date range in `query`.
         """
         schedule = self.schedule(query).lazy()
         # Expand the schedule to be one line for each day of the week, to pair against

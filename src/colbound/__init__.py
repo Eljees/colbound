@@ -1,8 +1,4 @@
-"""
-Colbound
---------
-
-A typed wrapper around Polars, that allows static type enforcement of Polars code:
+"""Check Polars column names and value types statically with Colbound.
 
 ```python
 import colbound as cb
@@ -33,7 +29,7 @@ contacts = accounts.transform(
     # a `Contact` dimension. All expression types are also checked to be `str`. All static checks
     (accounts.s.name + "@" + accounts.s.website).to(Contact.email),
     # Similar to the above, except with `int`s
-    (cb.lit(2026) - account.s.account_age).to(Contact.known_since),
+    (cb.lit(2026) - accounts.s.account_age).to(Contact.known_since),
     # `phone` is in both shapes so we can leave it alone
 )
 
@@ -112,8 +108,11 @@ from .types import (
     struct_of,
 )
 
+# ruff: ignore[A001]  # Match the public Polars function name.
 len = length
+# ruff: ignore[A001]  # Match the public Polars function name.
 min = Expr.min
+# ruff: ignore[A001]  # Match the public Polars function name.
 max = Expr.max
 read_csv = DataFrame.read_csv
 scan_csv = LazyFrame.scan_csv

@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from itertools import chain
-from pathlib import Path
 from typing import (
     IO,
     TYPE_CHECKING,
@@ -20,6 +18,7 @@ from typing import (
     get_args,
     overload,
 )
+lazy from pathlib import Path
 
 import polars as pl
 import polars.lazyframe.group_by
@@ -56,6 +55,8 @@ from colbound.series import LazySeries
 from colbound.types import list_of
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+
     from ty_extensions import Intersection
 
 
@@ -63,6 +64,7 @@ _S_co = TypeVar("_S_co", bound=Shape, covariant=True)
 
 
 @dataclasses.dataclass(init=False, eq=False, frozen=True)
+# ruff: ignore[UP046]  # Declare shape covariance explicitly for frames with more columns.
 class LazyFrame(Generic[_S_co]):
     """Shape-bound dataframe whose operations are type checked"""
 
@@ -98,8 +100,7 @@ class LazyFrame(Generic[_S_co]):
 
     @property
     def s(self) -> _S_co:
-        """
-        Provides a utility alias for accessing frame shape columns and attributes
+        """Access the columns of this frame through its shape.
 
         ```
         purchases.filter(purchases.s.price > 10) == purchases.filter(Purchase.price > 10)
@@ -123,18 +124,30 @@ class LazyFrame(Generic[_S_co]):
         return cast(_S_co, self.shape)
 
     def __getitem__[T](self, s: ExoExpr[_S_co, T]) -> LazySeries[T]:
-        """Construct a lazy series of values transformed by `s` for each row in the frame"""
+        """Evaluate a column or expression against the frame.
+
+        Returns:
+            A lazy series evaluated when the result is collected.
+        """
         return LazySeries[T](self.dataframe.select(s.expr.alias("series")))
 
     def get_column[T](self, s: BoundDimension[_S_co, T]) -> LazySeries[T]:
         return self.__getitem__(s)
 
     def head(self, n: int = 5) -> LazyFrame[_S_co]:
-        """Take only the first `n` rows"""
+        """Take the first `n` rows.
+
+        Returns:
+            A frame containing the leading rows in their original order.
+        """
         return LazyFrame(self.shape, self.dataframe.head(n))
 
     def tail(self, n: int = 5) -> LazyFrame[_S_co]:
-        """Take only the last `n` rows"""
+        """Take the last `n` rows.
+
+        Returns:
+            A frame containing the trailing rows in their original order.
+        """
         return LazyFrame(self.shape, self.dataframe.tail(n))
 
     def bottom_k(
@@ -144,7 +157,11 @@ class LazyFrame(Generic[_S_co]):
         by: ExoExpr[_S_co, Any] | Collection[ExoExpr[_S_co, Any]],
         reverse: bool = False,
     ) -> LazyFrame[_S_co]:
-        """Take only the smallest `k` rows, using `by` as the key"""
+        """Select the rows with the smallest keys.
+
+        Returns:
+            A frame of up to `k` rows chosen by the ordering expressions.
+        """
         exprs = by.expr if isinstance(by, Expr) else [e.expr for e in by]
         return LazyFrame(self.shape, self.dataframe.bottom_k(k, by=exprs, reverse=reverse))
 
@@ -155,7 +172,11 @@ class LazyFrame(Generic[_S_co]):
         by: ExoExpr[_S_co, Any] | Collection[ExoExpr[_S_co, Any]],
         reverse: bool = False,
     ) -> LazyFrame[_S_co]:
-        """Take only the greatest `k` rows, using `by` as the key"""
+        """Select the rows with the largest keys.
+
+        Returns:
+            A frame of up to `k` rows chosen by the ordering expressions.
+        """
         exprs = by.expr if isinstance(by, Expr) else [e.expr for e in by]
         return LazyFrame(self.shape, self.dataframe.top_k(k, by=exprs, reverse=reverse))
 
@@ -170,7 +191,11 @@ class LazyFrame(Generic[_S_co]):
         return DataFrame(self.shape, df)
 
     def filter(self, *condition: ExoExpr[_S_co, bool]) -> LazyFrame[_S_co]:
-        """Only keep rows where the boolean conditions evaluate to `True`"""
+        """Keep rows that satisfy every condition.
+
+        Returns:
+            A frame with the same columns and only the matching rows.
+        """
         return LazyFrame(self.shape, self.dataframe.filter(*(c.expr for c in condition)))
 
     @overload
@@ -200,8 +225,7 @@ class LazyFrame(Generic[_S_co]):
     def with_columns[A: LiteralString, AT](
         self, *columns: EndoExpr[_S_co, Any] | Alias[_S_co, A, AT]
     ) -> LazyFrame[_S_co]:
-        """
-        Use the provided expressions to update existing columns in the shape:
+        """Update columns or add named expressions to the frame.
 
         ```py
         customers.with_columns(
@@ -210,7 +234,10 @@ class LazyFrame(Generic[_S_co]):
         )
         ```
 
-        If adding or dropping columns, use [`transform`][colbound.lazy.LazyFrame.transform] instead
+        To project the result onto a different shape, use [`transform`][colbound.lazy.LazyFrame.transform] instead
+
+        Returns:
+            A frame whose shape includes the new aliases and retains the original columns.
         """
         return self._with_columns(columns)
 
@@ -223,9 +250,7 @@ class LazyFrame(Generic[_S_co]):
         return LazyFrame(shape, df)
 
     def transform[SNew: Shape](self, shape: type[SNew], *transforms: Expr[_S_co, SNew, Any]) -> LazyFrame[SNew]:
-        """
-        Convert from one shape to another shape, using the provided expressions to map columns in
-        the current shape to columns in the new shape:
+        """Map columns into a new shape.
 
         ```py
         # Transform also acts like a select, picking all `Person` columns from a `Customer`
@@ -243,18 +268,23 @@ class LazyFrame(Generic[_S_co]):
         - Any columns in the current shape not in the new shape will be dropped
 
         See [with_columns][colbound.lazy.LazyFrame.with_columns] when not changing between shapes
+
+        Returns:
+            A frame containing the output shape's columns in declaration order.
         """
         return LazyFrame(shape, self.dataframe.with_columns(t.expr for t in transforms))
 
     def explode(self, *explosions: Explosion[_S_co, _S_co, Any]) -> LazyFrame[_S_co]:
-        """
-        Take a series of list columns and create a new row for each value in the list:
+        """Expand list columns into rows.
 
         ```
         accounts.explode(Account.link_name.implode().over(Account.type).list.explode_to(Account.link_name))
         ```
 
         The above will create a new row for every linked name from any account for the same type
+
+        Returns:
+            A frame containing one row per element with the other columns repeated.
         """
         return LazyFrame(
             self.shape,
@@ -266,7 +296,11 @@ class LazyFrame(Generic[_S_co]):
     def explode_transform[Q: Shape](
         self, shape: type[Q], *explosions: Explosion[_S_co, Q, Any] | Expr[_S_co, Q, Any]
     ) -> LazyFrame[Q]:
-        """Take a series of list columns and create a new row for each value in the list"""
+        """Expand list columns while mapping to a different shape.
+
+        Returns:
+            A frame with each element bound to its destination dimension.
+        """
         return LazyFrame(
             shape,
             self.dataframe.with_columns(
@@ -276,10 +310,10 @@ class LazyFrame(Generic[_S_co]):
         )
 
     def agg(self, *agg: EndoAggExpr[_S_co, Any]) -> LazyFrame[_S_co]:
-        """
-        Define the aggregating expressions to group rows in the dataframe. Any columns not
-        aggregated will be treated as the group by keys, since all columns must be preserved. To
-        drop columns instead use `transform` before `agg`
+        """Aggregate rows using all untouched columns as grouping keys.
+
+        Returns:
+            One row per group with the original shape. Use `transform` first to drop columns.
         """
         aggregating = {e.expr.meta.output_name() for e in agg}
         return LazyFrame(
@@ -290,27 +324,28 @@ class LazyFrame(Generic[_S_co]):
         )
 
     def group_by[S: Shape](self: LazyFrame[S], *keys: EndoExpr[S, Any]) -> LazyGroupBy[S, S]:
-        """
-        Determine a series of expressions to group the dataframe by, this should be followed by an
-        agg to apply aggregations to the grouped frame
+        """Group rows by the supplied expressions.
+
+        Returns:
+            A grouping on which `agg` can compute results for each key.
         """
         return LazyGroupBy(self.shape, self.dataframe.group_by(*(k.expr for k in keys)))
 
     def agg_transform[Q: Shape](
         self, shape: type[Q], *exprs: AggExpr[_S_co, Q, Any] | Expr[_S_co, Q, Any]
     ) -> LazyFrame[Q]:
-        """
-        Define the aggregating expressions to group rows in the dataframe. Any columns not
-        aggregated will be treated as the group by keys, since all columns must be preserved. To
-        drop columns instead use `transform` before `agg`.
+        """Aggregate into a new shape, grouping by the unaggregated columns.
 
-        This allows transforming the aggregated columns since aggregation may change types
+        Returns:
+            A frame whose output dimensions can differ in type from the inputs.
+
+        Raises:
+            AssertionError: A column is both a grouping key and an aggregation target.
         """
         aggregating = {e.expr.meta.output_name(): e.expr for e in exprs if isinstance(e, AggExpr)}
         non_aggregating = {e.expr.meta.output_name(): e.expr for e in exprs if isinstance(e, Expr)}
-        assert aggregating.keys().isdisjoint(non_aggregating.keys()), (
-            f"Can't aggregate and group by same dimensions: {aggregating.keys() & non_aggregating.keys()}"
-        )
+        if conflicts := aggregating.keys() & non_aggregating.keys():
+            raise AssertionError(f"Can't aggregate and group by same dimensions: {conflicts}")
         return LazyFrame(
             shape,
             self.dataframe.group_by(
@@ -322,9 +357,10 @@ class LazyFrame(Generic[_S_co]):
         )
 
     def group_by_transform[Q: Shape](self, shape: type[Q], *keys: Expr[_S_co, Q, Any]) -> LazyGroupBy[_S_co, Q]:
-        """
-        Determine a series of expressions to group the dataframe by, this should be followed by an
-        agg to apply aggregations to the grouped frame
+        """Choose grouping keys and an output shape.
+
+        Returns:
+            A grouping whose `agg` method produces the requested shape.
         """
         return LazyGroupBy(shape, self.dataframe.group_by(*(k.expr for k in keys)))
 
@@ -374,41 +410,40 @@ class LazyFrame(Generic[_S_co]):
         )
 
     def reverse(self) -> LazyFrame[_S_co]:
-        """Reverse the dataframe order, so the first row is the last and so on"""
+        """Reverse the row order.
+
+        Returns:
+            The same columns with the last row first.
+        """
         return LazyFrame(self.shape, self.dataframe.reverse())
 
     def suffix[S: Shape](self: LazyFrame[S], suffixed: type[Suffixed[S]] | None = None) -> LazyFrame[Suffixed[S]]:
-        """
-        Suffix the columns of the shape to distinguish them from conflicts with other shape column
-        names, retyping the dataframe as `Suffixed[CurrentShape]`:
+        """Rename all columns to avoid collisions in a join.
 
         ```
         suffixed = customer.suffix()  # type: cb.LazyFrame[Suffixed[Customer]]
         ```
 
-        Suffixed shapes cannot have their fields accessed directly, instead must be accessed through
-        projecting the dimensions via the suffixed shape:
+        Pass an original dimension to the suffixed shape to look up its renamed column.
 
         ```
-        # Note, suffixed.s(...) converts an original `Customer` dimension into a suffixed dimension
         suffixed[suffixed.s(Customer.name)].collect().to_list()
         ```
 
-        This is most useful in joint/intersection shapes, or self-joins:
+        For example, a self-join can compare phone numbers for customers with the same name.
 
         ```
-        # Add a suffix to all the columns so they can be referred to independently
         other_customers = customers.suffix()
-        # Join customers against itself to find ones where the names conflict
         customers_with_the_same_name = customers.join(
             other_customers,
-            # To refer to suffixed columns, do suffixed_shape(original_column)
-            customers.s.name.on(other_customers.s(Customer.name))
-            how="cross"
-        ).filter(customer.s.phone != other_customers.s(Customer.phone))
+            customers.s.name.on(other_customers.s(Customer.name)),
+        ).filter(customers.s.phone != other_customers.s(Customer.phone))
         ```
 
-        [see `expr.suffix`][colbound.expr.suffix] for more info on shape suffixing
+        See [`expr.suffix`][colbound.expr.suffix] to choose a custom suffix.
+
+        Returns:
+            A frame with a suffixed shape that maps original dimensions to their renamed counterparts.
         """
         suffixed = suffixed or suffix(self.shape)
         return LazyFrame(suffixed, self.dataframe.rename(suffixed.mapping_to()))
@@ -417,6 +452,7 @@ class LazyFrame(Generic[_S_co]):
         return function(self, *args, **kwargs)
 
     @staticmethod
+    # ruff: ignore[PLR0913]  # Expose independent CSV options as named arguments compatible with Polars.
     def scan_csv[S: Shape](
         shape: type[S],
         source: IO[str] | str | bytes | Path | IO[bytes],
@@ -445,7 +481,7 @@ class LazyFrame(Generic[_S_co]):
             # shape alphanumerically case-insenstively
             headers_only = pl.scan_csv(source, infer_schema_length=0, skip_rows=skip_rows, n_rows=0)
             schema = headers_only.collect_schema()
-            columns = {re.sub(r"[\W_]", "", h).lower(): h for h in schema.keys()}
+            columns = {re.sub(r"[\W_]", "", h).lower(): h for h in schema}
             mappings = {d: columns[re.sub(r"[\W_]", "", d.name).lower()] for d in shape.shape_meta().dimensions}
 
         return LazyFrame(
@@ -472,14 +508,17 @@ class LazyFrame(Generic[_S_co]):
         on: ExoExpr[_S_co | Q, Any] | JoinOn[_S_co, Q, Any],
         strategy: Literal["backward", "forward", "nearest"] = "backward",
     ) -> LazyFrame[Intersection[_S_co, Q]]:
-        """
-        Join two tables into a common shape, by nearest
+        """Match each left row to a right row by ordered key.
 
-        Parameters
-        ----------
-        on : BoundDimension[S, _]
-            Join on the same columns for the left and the right shapes based on the joint shape.
-            The column must be available in both original shapes
+        <a id="colbound.lazy.LazyFrame.join_asof--parameters"></a>
+
+        Args:
+            right: Frame to search for a matching row.
+            on: A shared key or an explicit pair of keys created with `on`.
+            strategy: Search backward, forward or in both directions for the nearest key.
+
+        Returns:
+            A frame containing the left rows and the matching right columns.
         """
         joined = self.dataframe.join_asof(
             right.dataframe,
@@ -521,8 +560,7 @@ class LazyFrame(Generic[_S_co]):
         how: JoinType = "inner",
         **options: Unpack[JoinOptions],
     ) -> LazyFrame[Intersection[_S_co, Q]] | LazyFrame[_S_co]:
-        """
-        Join two tables into a common shape, the intersection of the two provided shapes:
+        """Join this frame with another frame.
 
         ```py
         customers.join(
@@ -536,29 +574,25 @@ class LazyFrame(Generic[_S_co]):
         Explicitly distinguish two shapes with `df.suffix()`, particularly important for self-joins:
 
         ```py
-        # Add a suffix to all the columns so they can be referred to independently
         other_customers = customers.suffix()
-        # Join customers against itself to find ones where the names conflict
         customers_with_the_same_name = customers.join(
             other_customers,
-            # To refer to suffixed columns, do suffixed_shape(original_column)
-            customers.s.name.on(other_customers.s(Customer.name))
-            how="cross"
-        ).filter(customer.s.phone != other_customers.s(Customer.phone))
+            customers.s.name.on(other_customers.s(Customer.name)),
+        ).filter(customers.s.phone != other_customers.s(Customer.phone))
         ```
 
         [see `LazyFrame.suffix`][colbound.lazy.LazyFrame.suffix]
 
-        Parameters
-        ----------
-        on : BoundDimension[S, _]
-            Join on the same columns for the left and the right shapes based on the joint shape.
-            The column must be available in both original shapes
-        how : Literal["inner", "left", "right", "full", "semi", "anti", "cross"]
-            Type of join to apply. "anti" and "semi" joins are different in that they return the
-            left shape only
-        **options : JoinOptions
-            Other Polars-support join options, may vary by Polars version
+        <a id="colbound.lazy.LazyFrame.join--parameters"></a>
+
+        Args:
+            right: Frame to join to this one.
+            *on: Shared dimensions, projections or explicit pairs of join keys.
+            how: Join strategy, such as `"inner"`, `"left"` or `"semi"`.
+            **options: Additional options passed to the Polars join.
+
+        Returns:
+            The left shape for semi and anti joins, or the combined shape for other joins.
         """
         if on:
             on = tuple(_normalize_join_onables(on))
@@ -591,29 +625,50 @@ class LazyFrame(Generic[_S_co]):
         return LazyFrame["Intersection[_S_co, Q]"](self.shape & right.shape, joined)
 
     def sum(self) -> LazyFrame[_S_co]:
-        """Sum all numeric columns in the frame, leaving other columns as null"""
+        """Sum each numeric column.
+
+        Returns:
+            A frame of column totals with nulls for unsupported types.
+        """
         return LazyFrame(self.shape, self.dataframe.sum())
 
     def mean(self) -> LazyFrame[_S_co]:
-        """Take the mean of all numeric columns in the frame, leaving other columns as null"""
+        """Compute the arithmetic mean of each numeric column.
+
+        Returns:
+            A frame of column means with nulls for unsupported types.
+        """
         return LazyFrame(self.shape, self.dataframe.mean())
 
     def median(self) -> LazyFrame[_S_co]:
-        """Take the median of all numeric columns in the frame, leaving other columns as null"""
+        """Find the median of each numeric column.
+
+        Returns:
+            A frame of column medians with nulls for unsupported types.
+        """
         return LazyFrame(self.shape, self.dataframe.median())
 
     def max(self) -> LazyFrame[_S_co]:
-        """Take the maximum of all columns in the frame"""
+        """Find the maximum in each column.
+
+        Returns:
+            A frame containing each column's largest value.
+        """
         return LazyFrame(self.shape, self.dataframe.max())
 
     def min(self) -> LazyFrame[_S_co]:
-        """Take the minimum of all numeric columns in the frame"""
+        """Find the minimum in each column.
+
+        Returns:
+            A frame containing each column's smallest value.
+        """
         return LazyFrame(self.shape, self.dataframe.min())
 
     def var(self) -> LazyFrame[_S_co]:
-        """
-        Take the variance value of all numeric columns in the frame, leaving all other columns as
-        null
+        """Compute the variance of each numeric column.
+
+        Returns:
+            A frame of column variances with nulls for unsupported types.
         """
         return LazyFrame(self.shape, self.dataframe.var())
 
@@ -622,9 +677,10 @@ class LazyFrame(Generic[_S_co]):
         quantile: float | ExoExpr[_S_co, float],
         interpolation: Literal["nearest", "higher", "lower", "midpoint", "linear", "equiprobable"] = "nearest",
     ) -> LazyFrame[_S_co]:
-        """
-        Take the `quantile`th (0.25, 0.75, etc.) value, using interpolation if there is no such
-        exact value
+        """Compute a quantile for each column.
+
+        Returns:
+            A frame of quantiles using `interpolation` between observed values.
         """
         return LazyFrame(
             self.shape,
@@ -635,37 +691,60 @@ class LazyFrame(Generic[_S_co]):
         )
 
     def shift(self, n: int | ExoExpr[_S_co, int]) -> LazyFrame[_S_co]:
-        """
-        Progress all rows in the frame n entries forward, so now the 0th is the nth. If negative
-        this would make the last one now the `length`-`n`th. Blank `null` rows will be inserted in
-        the introduced gaps, and rows at the end will fall off, being removed from the resultant
-        frame
+        """Move rows forward by `n` positions, or backward for negative `n`.
+
+        Returns:
+            A frame of the original length with nulls in the vacated positions.
         """
         return LazyFrame(self.shape, self.dataframe.shift(n.expr if isinstance(n, Expr) else n))
 
     def first(self) -> LazyFrame[_S_co]:
-        """Take the first row of the dataframe, the same as `.head(1)`"""
+        """Take the first row.
+
+        Returns:
+            A frame with at most one row, equivalent to `head(1)`.
+        """
         return LazyFrame(self.shape, self.dataframe.first())
 
     def last(self) -> LazyFrame[_S_co]:
-        """Take the last row of the dataframe, the same as `.tail(1)`"""
+        """Take the last row.
+
+        Returns:
+            A frame with at most one row, equivalent to `tail(1)`.
+        """
         return LazyFrame(self.shape, self.dataframe.last())
 
     def gather(self, indices: LazySeries[int] | Sequence[int], *, null_on_oob: bool = False) -> LazyFrame[_S_co]:
-        """For each index in the provided indices, take the row at that index"""
+        """Select rows by index.
+
+        Returns:
+            A frame in the order of the supplied indices, including repeated indices.
+        """
         ix = indices.data if isinstance(indices, LazySeries) else indices
         return LazyFrame(self.shape, self.dataframe.gather(ix, null_on_oob=null_on_oob))
 
     def gather_every(self, n: int, offset: int = 0) -> LazyFrame[_S_co]:
-        """Take each `n`th row from the frame, starting at `offset`"""
+        """Select every `n`th row starting at `offset`.
+
+        Returns:
+            A frame of evenly spaced rows.
+        """
         return LazyFrame(self.shape, self.dataframe.gather_every(n, offset))
 
     def interpolate(self) -> LazyFrame[_S_co]:
-        """Fill in null values between set values with linear interpolations"""
+        """Interpolate missing numeric values.
+
+        Returns:
+            A frame with gaps filled between known values.
+        """
         return LazyFrame(self.shape, self.dataframe.interpolate())
 
     def limit(self, n: int = 5) -> LazyFrame[_S_co]:
-        """Get the first `n` rows, alias for [head][colbound.lazy.LazyFrame.head]"""
+        """Restrict the number of rows.
+
+        Returns:
+            A frame containing the requested leading rows.
+        """
         return self.head(n)
 
     @overload
@@ -692,7 +771,11 @@ class LazyGroupBy[S: Shape, Q: Shape]:
     group_by: pl.lazyframe.group_by.LazyGroupBy
 
     def agg(self, *agg: AggExpr[S, Q, Any]) -> LazyFrame[Q]:
-        """Define the aggregating expressions to group rows in the dataframe"""
+        """Apply aggregations to each group.
+
+        Returns:
+            A frame with the grouping keys and aggregated values.
+        """
         return LazyFrame(self.shape, self.group_by.agg(*(e.expr for e in agg)))
 
 

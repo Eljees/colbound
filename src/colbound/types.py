@@ -11,16 +11,17 @@ from typing import (
     Final,
     Literal,
     Protocol,
-    TypeAlias,
     cast,
     overload,
     runtime_checkable,
 )
 
 import polars as pl
-from polars.datatypes.classes import DataTypeClass as _PlDataTypeClass
-from polars.datatypes.classes import IntegerType as _PlIntegerType
-from polars.datatypes.classes import UnsignedIntegerType as _PlUnsignedIntegerType
+lazy from polars.datatypes.classes import DataTypeClass as _PlDataTypeClass
+lazy from polars.datatypes.classes import IntegerType as _PlIntegerType
+lazy from polars.datatypes.classes import UnsignedIntegerType as _PlUnsignedIntegerType
+
+lazy from colbound.expr import lit
 
 if TYPE_CHECKING:
     from colbound.expr import Expr, Intersection, NoShape, Shape
@@ -28,20 +29,17 @@ if TYPE_CHECKING:
 
 @dataclasses.dataclass(frozen=True)
 class Type[T]:
-    """
-    A representation of a Polars type for Colbound that allows it to track the associated Python type.
-    This is tracked as a type parameter to allow constructing typed expressions, but also reified
-    to allow any transformations that might be needed (such as with enums)
-    """
+    """Pair a Python type with the Polars data type used to store its values."""
 
     ty: type[T]
     pl_ty: pl.DataType | _PlDataTypeClass
 
     def __call__(self, value: T) -> Expr[Shape, NoShape, T]:
-        """Create a literal value cast into this type, i.e. `FLOAT_32(5)` will be a f32"""
-        # Avoid rescursive imports by lazily importing expr
-        from colbound.expr import lit  # noqa: PLC0415,RUF100
+        """Create a literal with this Polars data type.
 
+        Returns:
+            A typed expression that can be used with any input shape.
+        """
         return lit(value).cast(self)
 
 
@@ -49,9 +47,10 @@ type Typeable[T] = Type[T] | type[T]
 
 
 def from_typeable[T](t: Typeable[T]) -> Type[T]:
-    """
-    Normalize anything allowed to be the type of a column, either a Python or Colbound type, into a
-    Colbound type
+    """Resolve a Python type or an existing Colbound type.
+
+    Returns:
+        A descriptor pairing the Python type with its Polars representation.
     """
     if isinstance(t, Type):
         return cast(Type[T], t)
@@ -84,32 +83,39 @@ DATETIME: Final = Type[_datetime.datetime](_datetime.datetime, pl.Datetime())
 TIME: Final = Type[_datetime.time](_datetime.time, pl.Time)
 DURATION: Final = Type[_datetime.timedelta](_datetime.timedelta, pl.Duration)
 
-TimeUnit: TypeAlias = Literal["ns", "us", "ms"]
+type TimeUnit = Literal["ns", "us", "ms"]
 
 
 def datetime(unit: TimeUnit = "ms", time_zone: str | None = None) -> Type[_datetime.datetime]:
-    """Construct a datetime type"""
+    """Configure a timestamp type.
+
+    Returns:
+        A datetime descriptor with the requested time unit and optional time zone.
+    """
     return Type(_datetime.datetime, pl.Datetime(unit, time_zone))
 
 
 def list_of[T](ty: Typeable[T]) -> Type[list[T]]:
-    """Construct a list type whose elements are `ty`"""
+    """Construct a list type for the given element type.
+
+    Returns:
+        A descriptor for lists whose elements share the supplied data type.
+    """
     return Type(list[T], pl.List(from_typeable(ty).pl_ty))
 
 
 class StructMapping[M: Shape](Collection[Any], Protocol):
-    """
-    A tag type for a column containing struct objects. This means accesses of these column values
-    will be able to see them as `Mapping` objects, but the field names are tracked too, so
-    `expr.struct.field` accesses can be checked against the shape
-    """
+    """Track a struct column's shape so field access can be type checked."""
 
     @overload
-    def get(self, key: str, /) -> Any | None: ...  # noqa: ANN401
+    # ruff: ignore[ANN401]  # A string key carries no field type in a heterogeneous struct.
+    def get(self, key: str, /) -> Any | None: ...
     @overload
-    def get[D](self, key: str, /, default: D) -> Any | D: ...  # noqa: ANN401
+    # ruff: ignore[ANN401]  # A string key carries no field type in a heterogeneous struct.
+    def get[D](self, key: str, /, default: D) -> Any | D: ...
 
-    def __getitem__(self, key: str) -> Any: ...  # noqa: ANN401
+    # ruff: ignore[ANN401]  # A string key carries no field type in a heterogeneous struct.
+    def __getitem__(self, key: str) -> Any: ...
 
     def keys(self) -> KeysView[str]: ...
 
@@ -119,7 +125,11 @@ class StructMapping[M: Shape](Collection[Any], Protocol):
 
 
 def struct_of[M: Shape](ty: type[M]) -> Type[StructMapping[M]]:
-    """Construct a `pl.Struct` type with fields matching shape `M`"""
+    """Construct a struct type from a shape.
+
+    Returns:
+        A descriptor with one field for each dimension in the shape.
+    """
     return Type(StructMapping[M], pl.Struct(ty.shape_meta().schema))
 
 
@@ -129,17 +139,20 @@ class DecimalType(Type[Decimal]):
     pl_ty: pl.Decimal
 
     def __call__(self, value: Decimal | int) -> Expr[Shape, NoShape, Decimal]:
-        """
-        Create a literal value cast into this type, i.e. `decimal(38, 8)(5)` will be a `pl.Decimal`
+        """Create a decimal literal from a decimal or integer.
 
-        To handle some known issues with Polars, this is overriden to explicitly cast to a Python
-        decimal first
+        Returns:
+            An expression with the configured precision and scale.
         """
         return super().__call__(cast(Decimal, value))
 
 
 def decimal(precision: int | None = None, scale: int = 0) -> DecimalType:
-    """Construct a decimal type of given `precision` and `scale`"""
+    """Configure a fixed-point decimal type.
+
+    Returns:
+        A decimal descriptor with the requested precision and scale.
+    """
     return DecimalType(Decimal, pl.Decimal(precision, scale))
 
 
@@ -159,7 +172,11 @@ def normalize_enum[T](value: T | EnumOf[T]) -> T: ...
 
 
 def normalize_enum(value: object) -> object:
-    """Normalize input values so enums are represented by their value rather than as `object`s"""
+    """Convert enum members to their underlying values for Polars.
+
+    Returns:
+        A scalar value, a list of enum values, or the original input for non-enums.
+    """
     match value:
         case Collection() if isinstance(next(iter(value), None), Enum):
             return [x.value for x in cast(Collection[Enum], value)]
@@ -170,7 +187,14 @@ def normalize_enum(value: object) -> object:
 
 
 def enum[E: Enum](enum: type[E]) -> Type[E]:
-    """Construct a Polars `Enum` around `int` or `str`-backed enum type `enum`"""
+    """Choose a Polars representation for an enumeration.
+
+    Returns:
+        A descriptor using the common value type of the members.
+
+    Raises:
+        ValueError: The enumeration is empty or its members have different value types.
+    """
     values = [member.value for member in enum.__members__.values()]
     value_types = {type(value) for value in values}
     if len(value_types) != 1:
@@ -187,26 +211,32 @@ def enum[E: Enum](enum: type[E]) -> Type[E]:
 
 
 def integer_for(min_value: int, max_value: int) -> type[_PlIntegerType]:
-    """Find a signed integer type that fits `-min_value` though `max_value`"""
+    """Choose an integer type for a range of values.
+
+    Returns:
+        A signed integer type or an unsigned type if the minimum is positive.
+    """
     if min_value > 0:
         return unsigned_integer_for(max_value)
-    elif max_value < 1 << 7 and min_value >= -1 << 7:
+    if max_value < 1 << 7 and min_value >= -1 << 7:
         return pl.Int8
-    elif max_value < 1 << 15 and min_value >= -1 << 15:
+    if max_value < 1 << 15 and min_value >= -1 << 15:
         return pl.Int16
-    elif max_value < 1 << 31 and min_value >= -1 << 31:
+    if max_value < 1 << 31 and min_value >= -1 << 31:
         return pl.Int32
-    else:
-        return pl.Int64
+    return pl.Int64
 
 
 def unsigned_integer_for(max_value: int) -> type[_PlUnsignedIntegerType]:
-    """Find an unsigned integer type that fits 0 though `max_value`"""
+    """Choose an unsigned integer type for nonnegative values.
+
+    Returns:
+        The smallest supported unsigned type up to 64 bits for the provided maximum.
+    """
     if max_value < 1 << 8:
         return pl.UInt8
-    elif max_value < 1 << 16:
+    if max_value < 1 << 16:
         return pl.UInt16
-    elif max_value < 1 << 32:
+    if max_value < 1 << 32:
         return pl.UInt32
-    else:
-        return pl.UInt64
+    return pl.UInt64

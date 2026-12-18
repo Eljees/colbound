@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Final, Literal
 import polars as pl
 
 import colbound as cb
-from colbound.expr import AliasShape
+lazy from colbound.expr import AliasShape
 
 if TYPE_CHECKING:
     from ty_extensions import Intersection, static_assert
@@ -260,8 +260,7 @@ def test_date_arithmetic() -> None:
         datetime.date(1952, 4, 10),
     ]
     if TYPE_CHECKING:
-        # You shouldn't be able to subtract a date from a timedelta, only the other way round
-        datetime.timedelta(days=30) - people.s.date_of_birth  # ty: ignore[unsupported-operator]
+        datetime.timedelta(days=30) - people.s.date_of_birth  # ty: ignore[unsupported-operator]  # Reject reversed subtraction.
         static_assert(
             is_assignable_to(
                 cb.EndoExpr[Person, datetime.date],

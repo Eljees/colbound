@@ -17,63 +17,135 @@ preview = true
 explicit-preview-rules = true
 
 select = [
-  "ANN",
-  "B",
-  "C4",
-  "D",
+  # basic code quality
   "E",
+  "W",
   "F",
-  "FA",
-  "FBT003",
-  "FURB",
-  "G",
+  "B",
+  "A",
+  "ARG",
+  "PIE",
+  "RUF",
+
+  # naming & imports
+  "N",
   "I",
   "ICN",
-  "LOG",
-  "N",
-  "PERF",
-  "PIE",
-  "PLC",
-  "PLE",
-  "PLR",
-  "PLW",
-  "PTH",
-  "PYI",
-  "RSE",
-  "RUF",
-  "SIM",
-  "T10",
-  "UP",
-  "ISC004",
-  "RET501",
-  "RET502",
-  "RET504",
-  "TD002",
+  "TID",
   "TID251",
   "TID253",
-  "W605",
+  "SLF",
+
+  # typing
+  "ANN",
+  "TC",
+  "FA",
+  "PYI",
+
+  # modernization & simplification
+  "UP",
+  "FURB",
+  "SIM",
+  "C4",
+  "FLY",
+  "PTH",
+  "RET",
+  "PERF",
+  "YTT",
+  "SLOT",
+  "FBT",
+
+  # structure & complexity
+  "PL",
+  "C90",
+
+  # exceptions, logging, time & async
+  "TRY",
+  "BLE",
+  "RSE",
+  "LOG",
+  "G",
+  "DTZ",
+  "ASYNC",
+
+  # security
+  "S",
+
+  # documentation
+  "D",
+  "DOC102",
+  "DOC201",
+  "DOC202",
+  "DOC402",
+  "DOC403",
+  "DOC501",
+
+  # project maintenance
+  "ERA",
+  "TD",
+  "PGH",
+  "T10",
+  "T20",
+  "EXE",
+
+  # miscellaneous style rules
+  "COM",
+  "ISC",
+  "ISC004",
+  "INT",
+
+  # testing
+  "PT",
+
+  # third-party libraries
+  "NPY",
+  "PD",
+  "FAST",
+  "DJ",
+  "AIR",
 ]
 
 ignore = [
-  "B905",  # Allow adjacent pairs with zip(items, items[1:]).
-  "E741",
-  "E501",  # Leave line wrapping to the formatter.
-  "PYI025",
-  "PYI041",  # Keep int and float distinct in type annotations.
-  "PLR09",
-  "RUF021",
-  "SIM118",
-  "UP040",  # Some aliases are also used at runtime.
-  "UP046",  # Explicit variance is required on several generic classes.
+  # conflicts with the formatter
+  "W191",
+  "E111",
+  "E114",
+  "E117",
+  "D206",
+  "D300",
+  "COM812",
+  "COM819",
+
+  # do not require docstrings
   "D1",
-  "D205",
-  "D400",
-  "D401",
-  "D404",
+
+  # do not require Western punctuation
+  "D415",
+
+  # allow unquoted types in `cast()`
+  "TC006",
+
+  # avoid overengineering exception handling
+  "TRY003",
+  "TRY301",
+
+  # do not limit the number of return statements
+  "PLR0911",
+
+  # allow non-cryptographic random numbers and regular subprocess calls
+  "S311",
+  "S603",
+
+  # allow timeout parameters in async functions
+  "ASYNC109",
 ]
 
+[lint.pydocstyle]
+convention = "google"
+
 [lint.per-file-ignores]
-"tests/**/*.py" = ["PLR2004", "DTZ001"]
+# Pytest uses assertions and literal expected values in test cases.
+"tests/**/*.py" = ["S101", "PLR2004"]
 
 [lint.flake8-tidy-imports]
 banned-module-level-imports = ["ty_extensions"]
@@ -91,6 +163,3 @@ allow-dict-calls-with-keyword-arguments = true
 
 [lint.isort]
 split-on-trailing-comma = true
-
-[lint.pydocstyle]
-convention = "numpy"

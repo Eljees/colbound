@@ -19,13 +19,13 @@ FILES = Path(__file__).parent
 
 class FileBasedPostageRateStore(PostageRateStore):
     def schedule(self, query: ScheduleQuery) -> cb.DataFrame[ScheduleRate]:
-        filter = ScheduleRate.start.le(query.end) & ScheduleRate.end.ge(query.start)
+        predicate = ScheduleRate.start.le(query.end) & ScheduleRate.end.ge(query.start)
         if query.destination is not None:
-            filter &= ScheduleRate.destination.is_in(query.destination)
+            predicate &= ScheduleRate.destination.is_in(query.destination)
         if query.origin is not None:
-            filter &= ScheduleRate.origin.is_in(query.origin)
+            predicate &= ScheduleRate.origin.is_in(query.origin)
         if query.relationship is not None:
-            filter &= ScheduleRate.relationship.is_null() | ScheduleRate.relationship.is_in(query.relationship)
+            predicate &= ScheduleRate.relationship.is_null() | ScheduleRate.relationship.is_in(query.relationship)
 
         return (
             cb.LazyFrame(
@@ -35,20 +35,20 @@ class FileBasedPostageRateStore(PostageRateStore):
                     schema_overrides={"start": pl.Date, "end": pl.Date},
                 ),
             )
-            .filter(filter)
+            .filter(predicate)
             .collect()
         )
 
     def negotiated_discounts(self, query: ClientRateQuery) -> cb.DataFrame[NegotiatedDiscount]:
-        filter = NegotiatedDiscount.date.is_between(query.start, query.end)
+        predicate = NegotiatedDiscount.date.is_between(query.start, query.end)
         if query.destination is not None:
-            filter &= NegotiatedDiscount.destination.is_in(query.destination)
+            predicate &= NegotiatedDiscount.destination.is_in(query.destination)
         if query.origin is not None:
-            filter &= NegotiatedDiscount.origin.is_in(query.origin)
+            predicate &= NegotiatedDiscount.origin.is_in(query.origin)
         if query.client is not None:
-            filter &= NegotiatedDiscount.client.is_in(query.client)
+            predicate &= NegotiatedDiscount.client.is_in(query.client)
 
-        return cb.LazyFrame.scan_csv(NegotiatedDiscount, FILES / "discounts.csv").filter(filter).collect()
+        return cb.LazyFrame.scan_csv(NegotiatedDiscount, FILES / "discounts.csv").filter(predicate).collect()
 
 
 def test_schedule() -> None:

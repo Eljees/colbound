@@ -17,6 +17,11 @@ ages = people[Person.age].to_list()
 assert_type(ages, list[int])
 assert ages == [42]
 
+# Exercise the imports between expressions, rows, series and frames.
+age_next_year = cb.projection(Person).struct().struct.map_rows_to(lambda row: row[Person.age] + 1, Person.age)
+assert people.lazy().with_columns(age_next_year).collect()[Person.age].to_list() == [43]
+assert people.with_columns(people[Person.age].to(Person.age))[Person.age].to_list() == ages
+
 assert_type(Person.age + 1, cb.EndoExpr[Person, int])
 repeated = Person.age.count().over(Person.age).gt(1)
 assert_type(repeated, cb.MesoExpr[Person, bool])

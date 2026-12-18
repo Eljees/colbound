@@ -4,7 +4,6 @@ import dataclasses
 import re
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from itertools import chain
-from pathlib import Path
 from typing import (
     IO,
     TYPE_CHECKING,
@@ -22,6 +21,7 @@ from typing import (
     cast,
     overload,
 )
+lazy from pathlib import Path
 
 import polars as pl
 
@@ -45,16 +45,17 @@ from colbound.expr import (
 )
 from colbound.row import Row
 from colbound.series import Series
+lazy from colbound.lazy import LazyFrame
 
 if TYPE_CHECKING:
     from ty_extensions import Intersection
 
-    from colbound.lazy import LazyFrame
 
-CsvQuoteStyle: TypeAlias = Literal["necessary", "always", "non_numeric", "never"]
-JoinTogetherType: TypeAlias = Literal["inner", "left", "right", "full", "cross"]
+type CsvQuoteStyle = Literal["necessary", "always", "non_numeric", "never"]
+type JoinTogetherType = Literal["inner", "left", "right", "full", "cross"]
+# ruff: ignore[UP040]  # LazyFrame.join reads the literals directly with get_args.
 JoinAgainstType: TypeAlias = Literal["semi", "anti"]
-JoinType: TypeAlias = JoinTogetherType | JoinAgainstType
+type JoinType = JoinTogetherType | JoinAgainstType
 type JoinOnable[S: Shape, Q: Shape] = (
     ExoExpr[S | Q, Any] | JoinOn[S, Q, Any] | JoinOnGroup[S, Q] | Projection[S | Q, Any]
 )
@@ -80,7 +81,11 @@ type _FrameData[S: Shape] = (
 def _prepare_frame_data[S: Shape](
     values: _FrameData[S] | None,
 ) -> Iterable[object] | None:
-    """Convert bound columns and rows into data accepted by both Polars constructors."""
+    """Prepare row or column inputs for the Polars constructors.
+
+    Returns:
+        A mapping, a row iterable, or `None` for an empty frame.
+    """
     if values is None:
         return None
     if isinstance(values, Mapping):
@@ -106,6 +111,7 @@ def _prepare_frame_data[S: Shape](
 
 
 @dataclasses.dataclass(init=False, eq=False, frozen=True)
+# ruff: ignore[UP046]  # Declare shape covariance explicitly for frames with more columns.
 class DataFrame(Generic[_S_co]):
     """Shape-bound dataframe whose operations are type checked"""
 
@@ -141,8 +147,7 @@ class DataFrame(Generic[_S_co]):
 
     @property
     def s(self) -> _S_co:
-        """
-        Provides a utility alias for accessing frame shape columns and attributes
+        """Access the columns of this frame through its shape.
 
         ```py
         purchases.filter(purchases.s.price > 10) == purchases.filter(Purchase.price > 10)
@@ -166,7 +171,11 @@ class DataFrame(Generic[_S_co]):
         return cast(_S_co, self.shape)
 
     def __getitem__[T](self, s: ExoExpr[_S_co, T] | ExoAggExpr[_S_co, T]) -> Series[T]:
-        """Construct a series of the value of expr `s` for each row in the frame"""
+        """Evaluate a column or expression against the frame.
+
+        Returns:
+            A series whose value type follows the expression.
+        """
         if not isinstance(s, BoundDimension):
             return Series[T](self.dataframe.select(s.expr).to_series())
         return Series[T](self.dataframe[s.name])
@@ -175,11 +184,19 @@ class DataFrame(Generic[_S_co]):
         return self[s]
 
     def head(self, n: int = 5) -> DataFrame[_S_co]:
-        """Take only the first `n` rows"""
+        """Take the first `n` rows.
+
+        Returns:
+            A frame containing the leading rows in their original order.
+        """
         return DataFrame(self.shape, self.dataframe.head(n))
 
     def tail(self, n: int = 5) -> DataFrame[_S_co]:
-        """Take only the last `n` rows"""
+        """Take the last `n` rows.
+
+        Returns:
+            A frame containing the trailing rows in their original order.
+        """
         return DataFrame(self.shape, self.dataframe.tail(n))
 
     def bottom_k(
@@ -189,7 +206,11 @@ class DataFrame(Generic[_S_co]):
         by: ExoExpr[_S_co, Any] | Collection[ExoExpr[_S_co, Any]],
         reverse: bool = False,
     ) -> DataFrame[_S_co]:
-        """Take only the smallest `k` rows, using `by` as the key"""
+        """Select the rows with the smallest keys.
+
+        Returns:
+            A frame of up to `k` rows chosen by the ordering expressions.
+        """
         exprs = by.expr if isinstance(by, Expr) else [e.expr for e in by]
         return DataFrame(self.shape, self.dataframe.bottom_k(k, by=exprs, reverse=reverse))
 
@@ -200,7 +221,11 @@ class DataFrame(Generic[_S_co]):
         by: ExoExpr[_S_co, Any] | Collection[ExoExpr[_S_co, Any]],
         reverse: bool = False,
     ) -> DataFrame[_S_co]:
-        """Take only the greatest `k` rows, using `by` as the key"""
+        """Select the rows with the largest keys.
+
+        Returns:
+            A frame of up to `k` rows chosen by the ordering expressions.
+        """
         exprs = by.expr if isinstance(by, Expr) else [e.expr for e in by]
         return DataFrame(self.shape, self.dataframe.top_k(k, by=exprs, reverse=reverse))
 
@@ -208,16 +233,18 @@ class DataFrame(Generic[_S_co]):
         return DataFrame(self.shape, self.dataframe.slice(offset, length))
 
     def lazy(self) -> LazyFrame[_S_co]:
-        # Lazy import to avoid circular dependencies
-        from colbound.lazy import LazyFrame  # noqa: PLC0415,RUF100
-
         return LazyFrame(self.shape, self.dataframe.lazy())
 
+    # ruff: ignore[ARG002, FBT001, FBT002]  # Keep the positional streaming flag for lazy API parity on materialized frames.
     def collect(self, streaming: bool = False) -> DataFrame[_S_co]:
         return self
 
     def filter(self, *condition: ExoExpr[_S_co, bool]) -> DataFrame[_S_co]:
-        """Only keep rows where the boolean conditions evaluate to `True`"""
+        """Keep rows that satisfy every condition.
+
+        Returns:
+            A frame with the same columns and only the matching rows.
+        """
         return DataFrame(self.shape, self.dataframe.filter(*(c.expr for c in condition)))
 
     @overload
@@ -245,8 +272,7 @@ class DataFrame(Generic[_S_co]):
     ) -> DataFrame[Intersection[_S_co, AliasShape[A, AT], AliasShape[B, BT], AliasShape[C, CT]]]: ...
 
     def with_columns(self, *columns: EndoExpr[_S_co, Any] | Alias[_S_co, Any, Any]) -> DataFrame[_S_co]:
-        """
-        Use the provided expressions to update existing columns in the shape:
+        """Update columns or add named expressions to the frame.
 
         ```py
         customers.with_columns(
@@ -255,14 +281,16 @@ class DataFrame(Generic[_S_co]):
         )
         ```
 
-        If adding or dropping columns, use [`transform`][colbound.frame.DataFrame.transform] instead
+        To project the result onto a different shape, use [`transform`][colbound.frame.DataFrame.transform] instead
+
+        Returns:
+            A frame whose shape includes the new aliases and retains the original columns.
         """
+        # ruff: ignore[SLF001]  # Share the lazy implementation without forwarding a sequence to the variadic overloads.
         return self.lazy()._with_columns(columns).collect()
 
     def transform[SNew: Shape](self, shape: type[SNew], *transforms: Expr[_S_co, SNew, Any]) -> DataFrame[SNew]:
-        """
-        Convert from one shape to another shape, using the provided expressions to map columns in
-        the current shape to columns in the new shape:
+        """Map columns into a new shape.
 
         ```py
         # Transform also acts like a select, picking all `Person` columns from a `Customer`
@@ -280,59 +308,71 @@ class DataFrame(Generic[_S_co]):
         - Any columns in the current shape not in the new shape will be dropped
 
         See [with_columns][colbound.frame.DataFrame.with_columns] when not changing between shapes
+
+        Returns:
+            A frame containing the output shape's columns in declaration order.
         """
         return self.lazy().transform(shape, *transforms).collect()
 
     def agg(self, *agg: EndoAggExpr[_S_co, Any]) -> DataFrame[_S_co]:
-        """
-        Define the aggregating expressions to group rows in the dataframe. Any columns not
-        aggregated will be treated as the group by keys, since all columns must be preserved. To
-        drop columns instead use `transform` before `agg`
+        """Aggregate rows using all untouched columns as grouping keys.
+
+        Returns:
+            One row per group with the original shape. Use `transform` first to drop columns.
         """
         return self.lazy().agg(*agg).collect()
 
     def group_by[S: Shape](self: DataFrame[S], *keys: EndoExpr[S, Any]) -> GroupBy[S, S]:
-        """
-        Determine a series of expressions to group the dataframe by, this should be followed by an
-        agg to apply aggregations to the grouped frame
+        """Group rows by the supplied expressions.
+
+        Returns:
+            A grouping on which `agg` can compute results for each key.
         """
         return GroupBy(self.shape, self.dataframe.group_by(*(k.expr for k in keys)))
 
     def agg_transform[Q: Shape](
         self, shape: type[Q], *agg: AggExpr[_S_co, Q, Any] | Expr[_S_co, Q, Any]
     ) -> DataFrame[Q]:
-        """
-        Define the aggregating expressions to group rows in the dataframe. Any columns not
-        aggregated will be treated as the group by keys, since all columns must be preserved. To
-        drop columns instead use `transform` before `agg`.
+        """Aggregate into a new shape, grouping by the unaggregated columns.
 
-        This allows transforming the aggregated columns since aggregation may change types
+        Returns:
+            A frame whose output dimensions can differ in type from the inputs.
+
+        Raises:
+            AssertionError: A column is both a grouping key and an aggregation target.
         """
         return self.lazy().agg_transform(shape, *agg).collect()
 
     def group_by_transform[Q: Shape](self, shape: type[Q], *keys: Expr[_S_co, Q, Any]) -> GroupBy[_S_co, Q]:
-        """
-        Determine a series of expressions to group the dataframe by, this should be followed by an
-        agg to apply aggregations to the grouped frame
+        """Choose grouping keys and an output shape.
+
+        Returns:
+            A grouping whose `agg` method produces the requested shape.
         """
         return GroupBy(shape, self.dataframe.group_by(*(k.expr for k in keys)))
 
     def explode(self, *explosions: Explosion[_S_co, _S_co, Any]) -> DataFrame[_S_co]:
-        """
-        Take a series of list columns and create a new row for each value in the list:
+        """Expand list columns into rows.
 
         ```
         accounts.explode(Account.link_name.implode().over(Account.type).list.explode_to(Account.link_name))
         ```
 
         The above will create a new row for every linked name from any account for the same type
+
+        Returns:
+            A frame containing one row per element with the other columns repeated.
         """
         return self.lazy().explode(*explosions).collect()
 
     def explode_transform[Q: Shape](
         self, shape: type[Q], *explosions: Explosion[_S_co, Q, Any] | Expr[_S_co, Q, Any]
     ) -> DataFrame[Q]:
-        """Take a series of list columns and create a new row for each value in the list"""
+        """Expand list columns while mapping to a different shape.
+
+        Returns:
+            A frame with each element bound to its destination dimension.
+        """
         return self.lazy().explode_transform(shape, *explosions).collect()
 
     def vstack(self, other: Self) -> DataFrame[_S_co]:
@@ -342,9 +382,6 @@ class DataFrame(Generic[_S_co]):
 
     @staticmethod
     def concat[S: Shape](shape: type[S], frames: Iterable[DataFrame[S]]) -> DataFrame[S]:
-        # Lazy import to avoid circular dependencies
-        from colbound.lazy import LazyFrame  # noqa: PLC0415,RUF100
-
         return LazyFrame.concat(shape, (frame.lazy() for frame in frames)).collect()
 
     def rechunk(self) -> DataFrame[_S_co]:
@@ -372,31 +409,42 @@ class DataFrame(Generic[_S_co]):
         )
 
     def reverse(self) -> DataFrame[_S_co]:
-        """Reverse the dataframe order, so the first row is the last and so on"""
+        """Reverse the row order.
+
+        Returns:
+            The same columns with the last row first.
+        """
         return DataFrame(self.shape, self.dataframe.reverse())
 
     def iter_raw(self) -> Iterator[tuple[Any, ...]]:
-        """Yield each row of the frame as a tuple of values. Use `iter_rows` for well-typed access"""
+        """Iterate over rows in column order.
+
+        Returns:
+            An iterator of tuples. Use `iter_rows` for typed column access.
+        """
         return self.dataframe.iter_rows(named=False)
 
     def iter_dicts(self) -> Iterator[dict[str, Any]]:
-        """
-        Yield each row of the frame as a dictionary of column name to value. Use `iter_rows` for
-        well-typed access
+        """Iterate over rows by column name.
+
+        Returns:
+            An iterator of dictionaries, one per row.
         """
         return self.dataframe.iter_rows(named=True)
 
     def to_dicts(self) -> list[dict[str, Any]]:
-        """
-        Return a list of the rows of the frame as a dictionary of column name to value. This is
-        particularly useful for debugging for getting a Python object out of a Polars frame
+        """Materialize the frame as Python dictionaries.
+
+        Returns:
+            A list of rows keyed by column name.
         """
         return self.dataframe.to_dicts()
 
     def iter_rows[S: Shape](self: DataFrame[S]) -> Iterator[Row[S]]:
-        """
-        Yield a shape-typed `Row` for each row in the frame. Access to fields of these rows can
-        be done in a well typed manner, using `row[S.column]`, which will have the right output type
+        """Iterate over rows with typed column access.
+
+        Returns:
+            An iterator of `Row` objects that accept dimensions such as `row[Person.age]`.
         """
         return map(Row, self.dataframe.iter_rows(named=True))
 
@@ -404,44 +452,43 @@ class DataFrame(Generic[_S_co]):
         return self.dataframe.is_empty()
 
     def __len__(self) -> int:
-        """The number of rows in the dataframe"""
+        """Count the rows in the frame.
+
+        Returns:
+            The number of rows, including rows containing nulls.
+        """
         return len(self.dataframe)
 
     def equals(self, other: Self) -> bool:
         return self.dataframe.equals(other.dataframe)
 
     def suffix[S: Shape](self: DataFrame[S], suffixed: type[Suffixed[S]] | None = None) -> DataFrame[Suffixed[S]]:
-        """
-        Suffix the columns of the shape to distinguish them from conflicts with other shape column
-        names, retyping the dataframe as `Suffixed[CurrentShape]`:
+        """Rename all columns to avoid collisions in a join.
 
         ```py
         suffixed = customer.suffix()  # type: cb.DataFrame[Suffixed[Customer]]
         ```
 
-        Suffixed shapes cannot have their fields accessed directly, instead must be accessed through
-        projecting the dimensions via the suffixed shape:
+        Pass an original dimension to the suffixed shape to look up its renamed column.
 
         ```py
-        # Note, suffixed.s(...) converts an original `Customer` dimension into a suffixed dimension
         suffixed[suffixed.s(Customer.name)].to_list()
         ```
 
-        This is most useful in joint/intersection shapes, or self-joins:
+        For example, a self-join can compare phone numbers for customers with the same name.
 
         ```py
-        # Add a suffix to all the columns so they can be referred to independently
         other_customers = customers.suffix()
-        # Join customers against itself to find ones where the names conflict
         customers_with_the_same_name = customers.join(
             other_customers,
-            # To refer to suffixed columns, do suffixed_shape(original_column)
-            customers.s.name.on(other_customers.s(Customer.name))
-            how="cross"
-        ).filter(customer.s.phone != other_customers.s(Customer.phone))
+            customers.s.name.on(other_customers.s(Customer.name)),
+        ).filter(customers.s.phone != other_customers.s(Customer.phone))
         ```
 
-        [see `expr.suffix`][colbound.expr.suffix] for more info on shape suffixing
+        See [`expr.suffix`][colbound.expr.suffix] to choose a custom suffix.
+
+        Returns:
+            A frame with a suffixed shape that maps original dimensions to their renamed counterparts.
         """
         return self.lazy().suffix(suffixed).collect()
 
@@ -453,7 +500,11 @@ class DataFrame(Generic[_S_co]):
     def glimpse(self, *, return_type: None = None) -> None: ...
 
     def glimpse(self, *, return_type: Literal["string", "frame"] | None = None) -> str | pl.DataFrame | None:
-        """Print a dense preview DataFrame"""
+        """Preview column types and sample values.
+
+        Returns:
+            A string or Polars frame if requested, otherwise `None` after printing the preview.
+        """
         return self.dataframe.glimpse(return_type=return_type)
 
     def pipe[**P, T](self, function: Callable[Concatenate[Self, P], T], *args: P.args, **kwargs: P.kwargs) -> T:
@@ -531,6 +582,7 @@ class DataFrame(Generic[_S_co]):
         line_terminator: str = "\n",
     ) -> None: ...
 
+    # ruff: ignore[PLR0913]  # Expose independent CSV options as named arguments compatible with Polars.
     def write_csv(
         self,
         sink: IO[str] | str | Path | IO[bytes] | None = None,
@@ -543,15 +595,18 @@ class DataFrame(Generic[_S_co]):
         float_precision: int | None = None,
         line_terminator: str = "\n",
     ) -> str | None:
-        """
-        Output the dataframe to a file. By default, this uses the column names in the Shape. Use
-        `mappings` to select which columns to output in order and rename them, e.g.
+        """Write the frame as CSV using the shape's column names by default.
 
-        ```
+        Use `mappings` to select and rename columns, for example:
+
+        ```py
         {Account.name: "Account Name", Account.broker: "Broker"}
         ```
 
-        or just provide a sequence of relevant columns in order: `(Account.name, Account.broker)`
+        A sequence of dimensions selects columns in the given order.
+
+        Returns:
+            CSV text when `sink` is omitted, otherwise `None`.
         """
         dataframe = self.dataframe
         if isinstance(mappings, Sequence):
@@ -574,6 +629,7 @@ class DataFrame(Generic[_S_co]):
             line_terminator=line_terminator,
         )
 
+    # ruff: ignore[PLR0913]  # Expose independent CSV options as named arguments compatible with Polars.
     def write_csv_of(
         self,
         sink: IO[str] | str | Path | IO[bytes],
@@ -585,9 +641,7 @@ class DataFrame(Generic[_S_co]):
         float_precision: int | None = None,
         line_terminator: str = "\n",
     ) -> None:
-        """
-        Output the given expressions to a CSV. This is useful to apply a final transformation to the
-        dataframe (e.g. for formatting or tidying up), without having to define a new `Shape`.
+        """Write selected expressions to CSV without declaring an intermediate shape.
 
         The columns will be named based on the source shape unless renamed, use `to_out("...")` to
         rename the columns to an arbitrary value:
@@ -596,9 +650,10 @@ class DataFrame(Generic[_S_co]):
         df.write_csv_of(
             output_path,
             Account.balance.round(5).to_out("balance"),
-            Account.closed.dt.strftime("%d/%m/%Y").to_out("Closed On")
+            Account.closed.dt.strftime("%d/%m/%Y").to_out("Closed On"),
             Account.code,  # column will just be "code"
         )
+        ```
         """
         dataframe = self.dataframe.select(e.expr for e in exprs)
 
@@ -618,14 +673,17 @@ class DataFrame(Generic[_S_co]):
         on: ExoExpr[_S_co | Q, Any] | JoinOn[_S_co, Q, Any],
         strategy: Literal["backward", "forward", "nearest"] = "backward",
     ) -> DataFrame[Intersection[_S_co, Q]]:
-        """
-        Join two tables into a common shape, by nearest
+        """Match each left row to a right row by ordered key.
 
-        Parameters
-        ----------
-        on : BoundDimension[S, _]
-            Join on the same columns for the left and the right shapes based on the joint shape.
-            The column must be available in both original shapes
+        <a id="colbound.frame.DataFrame.join_asof--parameters"></a>
+
+        Args:
+            right: Frame to search for a matching row.
+            on: A shared key or an explicit pair of keys created with `on`.
+            strategy: Search backward, forward or in both directions for the nearest key.
+
+        Returns:
+            A frame containing the left rows and the matching right columns.
         """
         joined = self.dataframe.join_asof(
             right.dataframe,
@@ -659,8 +717,7 @@ class DataFrame(Generic[_S_co]):
         how: JoinType | Literal["anti"] = "inner",
         **options: Unpack[JoinOptions],
     ) -> DataFrame[Intersection[_S_co, Q]] | DataFrame[_S_co]:
-        """
-        Join two tables into a common shape, the intersection of the two provided shapes:
+        """Join this frame with another frame.
 
         ```py
         customers.join(
@@ -674,56 +731,73 @@ class DataFrame(Generic[_S_co]):
         Explicitly distinguish two shapes with `df.suffix()`, particularly important for self-joins:
 
         ```py
-        # Add a suffix to all the columns so they can be referred to independently
         other_customers = customers.suffix()
-        # Join customers against itself to find ones where the names conflict
         customers_with_the_same_name = customers.join(
             other_customers,
-            # To refer to suffixed columns, do suffixed_shape(original_column)
-            customers.s.name.on(other_customers.s(Customer.name))
-            how="cross"
-        ).filter(customer.s.phone != other_customers.s(Customer.phone))
+            customers.s.name.on(other_customers.s(Customer.name)),
+        ).filter(customers.s.phone != other_customers.s(Customer.phone))
         ```
 
         [see `DataFrame.suffix`][colbound.frame.DataFrame.suffix]
 
-        Parameters
-        ----------
-        on : BoundDimension[S, _]
-            Join on the same columns for the left and the right shapes based on the joint shape.
-            The column must be available in both original shapes
-        how : Literal["inner", "left", "right", "full", "semi", "anti", "cross"]
-            Type of join to apply. "anti" and "semi" joins are different in that they return the
-            left shape only
-        **options : JoinOptions
-            Other Polars-support join options, may vary by Polars version
+        <a id="colbound.frame.DataFrame.join--parameters"></a>
+
+        Args:
+            right: Frame to join to this one.
+            *on: Shared dimensions, projections or explicit pairs of join keys.
+            how: Join strategy, such as `"inner"`, `"left"` or `"semi"`.
+            **options: Additional options passed to the Polars join.
+
+        Returns:
+            The left shape for semi and anti joins, or the combined shape for other joins.
         """
         return self.lazy().join(right.lazy(), *on, how=how, **options).collect()
 
     def sum(self) -> DataFrame[_S_co]:
-        """Sum all numeric columns in the frame, leaving other columns as null"""
+        """Sum each numeric column.
+
+        Returns:
+            A frame of column totals with nulls for unsupported types.
+        """
         return DataFrame(self.shape, self.dataframe.sum())
 
     def mean(self) -> DataFrame[_S_co]:
-        """Take the mean of all numeric columns in the frame, leaving other columns as null"""
+        """Compute the arithmetic mean of each numeric column.
+
+        Returns:
+            A frame of column means with nulls for unsupported types.
+        """
         return DataFrame(self.shape, self.dataframe.mean())
 
     def median(self) -> DataFrame[_S_co]:
-        """Take the median of all numeric columns in the frame, leaving other columns as null"""
+        """Find the median of each numeric column.
+
+        Returns:
+            A frame of column medians with nulls for unsupported types.
+        """
         return DataFrame(self.shape, self.dataframe.median())
 
     def max(self) -> DataFrame[_S_co]:
-        """Take the maximum of all columns in the frame"""
+        """Find the maximum in each column.
+
+        Returns:
+            A frame containing each column's largest value.
+        """
         return DataFrame(self.shape, self.dataframe.max())
 
     def min(self) -> DataFrame[_S_co]:
-        """Take the minimum of all numeric columns in the frame"""
+        """Find the minimum in each column.
+
+        Returns:
+            A frame containing each column's smallest value.
+        """
         return DataFrame(self.shape, self.dataframe.min())
 
     def var(self) -> DataFrame[_S_co]:
-        """
-        Take the variance value of all numeric columns in the frame, leaving all other columns as
-        null
+        """Compute the variance of each numeric column.
+
+        Returns:
+            A frame of column variances with nulls for unsupported types.
         """
         return DataFrame(self.shape, self.dataframe.var())
 
@@ -732,36 +806,52 @@ class DataFrame(Generic[_S_co]):
         quantile: float,
         interpolation: Literal["nearest", "higher", "lower", "midpoint", "linear", "equiprobable"] = "nearest",
     ) -> DataFrame[_S_co]:
-        """
-        Take the `quantile`th (0.25, 0.75, etc.) value, using interpolation if there is no such
-        exact value
+        """Compute a quantile for each column.
+
+        Returns:
+            A frame of quantiles using `interpolation` between observed values.
         """
         return DataFrame(self.shape, self.dataframe.quantile(quantile, interpolation=interpolation))
 
     def shift(self, n: int) -> DataFrame[_S_co]:
-        """
-        Progress all rows in the frame n entries forward, so now the 0th is the nth. If negative
-        this would make the last one now the `length`-`n`th. Blank `null` rows will be inserted in
-        the introduced gaps, and rows at the end will fall off, being removed from the resultant
-        frame
+        """Move rows forward by `n` positions, or backward for negative `n`.
+
+        Returns:
+            A frame of the original length with nulls in the vacated positions.
         """
         return DataFrame(self.shape, self.dataframe.shift(n))
 
     def gather(self, indices: Series[int] | Sequence[int], *, null_on_oob: bool = False) -> DataFrame[_S_co]:
-        """For each index in the provided indices, take the row at that index"""
+        """Select rows by index.
+
+        Returns:
+            A frame in the order of the supplied indices, including repeated indices.
+        """
         ix = indices.data if isinstance(indices, Series) else indices
         return DataFrame(self.shape, self.dataframe.gather(ix, null_on_oob=null_on_oob))
 
     def gather_every(self, n: int, offset: int = 0) -> DataFrame[_S_co]:
-        """Take each `n`th row from the frame, starting at `offset`"""
+        """Select every `n`th row starting at `offset`.
+
+        Returns:
+            A frame of evenly spaced rows.
+        """
         return DataFrame(self.shape, self.dataframe.gather_every(n, offset))
 
     def interpolate(self) -> DataFrame[_S_co]:
-        """Fill in null values between set values with linear interpolations"""
+        """Interpolate missing numeric values.
+
+        Returns:
+            A frame with gaps filled between known values.
+        """
         return DataFrame(self.shape, self.dataframe.interpolate())
 
     def limit(self, n: int = 5) -> DataFrame[_S_co]:
-        """Get the first `n` rows, alias for [head][colbound.lazy.LazyFrame.head]"""
+        """Restrict the number of rows.
+
+        Returns:
+            A frame containing the requested leading rows.
+        """
         return self.head(n)
 
     @overload
@@ -786,9 +876,10 @@ def enforce_shape[S: Shape](shape: type[S], dataframe: pl.LazyFrame) -> pl.LazyF
 
 
 def enforce_shape[S: Shape](shape: type[S], dataframe: pl.DataFrame | pl.LazyFrame) -> pl.DataFrame | pl.LazyFrame:
-    """
-    Select the relevant columns from the Polars frame and strict cast them to ensure they are
-    typed correctly. This is effectively to project-and-assert `shape`
+    """Select and strictly cast the columns declared by `shape`.
+
+    Returns:
+        A Polars frame with the requested schema and the original execution mode.
     """
     return dataframe.select(pl.col(d).cast(t, strict=True) for d, t in shape.shape_meta().datatypes.items())
 
@@ -799,5 +890,9 @@ class GroupBy[S: Shape, Q: Shape]:
     group_by: pl.dataframe.frame.GroupBy
 
     def agg(self, *agg: AggExpr[S, Q, Any]) -> DataFrame[Q]:
-        """Define the aggregating expressions to group rows in the dataframe"""
+        """Apply aggregations to each group.
+
+        Returns:
+            A frame with the grouping keys and aggregated values.
+        """
         return DataFrame(self.shape, self.group_by.agg(*(e.expr for e in agg)))
