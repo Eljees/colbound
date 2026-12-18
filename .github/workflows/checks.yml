@@ -47,8 +47,13 @@ jobs:
           uv run --no-sync ty check
           uv run --no-sync pytest
 
-      - name: Import the wheel with runtime dependencies only
+      - name: Test the installed wheel outside the checkout
         run: |
           uv build
-          uv run --isolated --no-project --python 3.15 \
-            --with dist/*.whl --with "$MIN_POLARS" python -I -c "import colbound"
+          consumer=$(mktemp -d)
+          uv venv --python 3.15 "$consumer/.venv"
+          uv pip install --python "$consumer/.venv" dist/*.whl "$MIN_POLARS"
+          cp tests/wheel_consumer.py "$consumer/"
+          cd "$consumer"
+          .venv/bin/python -I wheel_consumer.py
+          "$GITHUB_WORKSPACE/.venv/bin/ty" check --python .venv wheel_consumer.py

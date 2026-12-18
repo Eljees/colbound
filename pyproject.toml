@@ -20,6 +20,7 @@ classifiers = [
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.15",
+  "Typing :: Typed",
 ]
 
 [project.urls]
@@ -46,8 +47,12 @@ dev = [
     {include-group = "docs"},
 ]
 
-[tool.setuptools.packages.find]
-include = ["colbound", "colbound.*"]
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+source-include = ["tests/**/*.py", "tests/**/*.csv", "tests/pyproject.toml"]
 
 [tool.pytest.ini_options]
 addopts = "--log-level=INFO -vvv"
@@ -61,7 +66,7 @@ unused-ignore-comment = "error"
 line-length = 100
 target-version = "py315"
 
-src = ["."]
+src = ["src"]
 
 # Enable explicit preview rules if we want to opt-in to them
 lint.preview = true

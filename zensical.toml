@@ -13,7 +13,8 @@ nav = [
 
 [project.plugins.search]
 
-[project.plugins.mkdocstrings]
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
 
 [project.markdown_extensions]
 pymdownx.inlinehilite = {}

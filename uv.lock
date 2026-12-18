@@ -17,7 +17,7 @@ wheels = [
 [[package]]
 name = "colbound"
 version = "0.1.0.dev0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "polars" },
 ]
