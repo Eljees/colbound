@@ -23,7 +23,7 @@ class Series[T]:
         # Lazy import to avoid circular dependencies
         from colbound.expr import BoundSeries  # noqa: PLC0415,RUF100
 
-        return BoundSeries(self.data.alias(dimension.name).cast(dimension.ty.pl_ty))
+        return BoundSeries(pl.lit(self.data.alias(dimension.name).cast(dimension.ty.pl_ty)))
 
     @overload
     def first[V: EnumOf[int]](self: Series[V]) -> int | None: ...

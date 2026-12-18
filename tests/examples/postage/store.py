@@ -173,8 +173,8 @@ class PostageRateStore(ABC):
         discount_rates = discounts.join(
             schedule,
             discounts.s.date.on(schedule.s.end),
-            (ScheduleRate & NegotiatedDiscount).origin.on(),
-            (ScheduleRate & NegotiatedDiscount).destination.on(),
+            discounts.s.origin.on(schedule.s.origin),
+            discounts.s.destination.on(schedule.s.destination),
         ).transform(
             PostageRate,
             (ScheduleRate.rate * (cb.lit(1) - NegotiatedDiscount.discount)).to(

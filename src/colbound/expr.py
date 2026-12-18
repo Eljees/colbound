@@ -193,10 +193,21 @@ class Dimension[T]:
             object.__setattr__(self, "name", name)
 
 
-class AliasShape[A: LiteralString, T](Shape):
+# Alias lookup consumes a name and produces a value. Invariant parameters would
+# make the intersection of two differently typed aliases collapse to Never.
+_Name_contra = TypeVar("_Name_contra", bound=LiteralString, contravariant=True)
+_Value_co = TypeVar("_Value_co", covariant=True)
+
+
+class AliasShape(Shape, Generic[_Name_contra, _Value_co]):
     if TYPE_CHECKING:
 
-        def __getattr__(self, name: A, /) -> BoundDimension[Self, T]:
+        @overload
+        def __getattr__(self, name: _Name_contra, /) -> BoundDimension[Self, _Value_co]: ...
+        # Intersecting with object preserves fields supplied by other shapes.
+        @overload
+        def __getattr__(self, name: str, /) -> object: ...
+        def __getattr__(self, name: str, /) -> object:
             raise NotImplementedError
 
     @staticmethod
@@ -277,12 +288,14 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
 
     expr: pl.Expr
 
-    def coalesce(self, *others: ExoAggExpr[_S_contra, _T]) -> AggExpr[_S_contra, _R_contra, _T]:
+    def coalesce[S: Shape](
+        self: AggExpr[S, _R_contra, _T], *others: ExoAggExpr[S, _T]
+    ) -> AggExpr[S, _R_contra, _T]:
         return AggExpr(pl.coalesce(self.expr, *map(_pl_expr, others)))
 
-    def null_when_eq(
-        self, value: ExoAggExpr[_S_contra, _T] | _T
-    ) -> AggExpr[_S_contra, _R_contra, _T]:
+    def null_when_eq[S: Shape](
+        self: AggExpr[S, _R_contra, _T], value: ExoAggExpr[S, _T] | _T
+    ) -> AggExpr[S, _R_contra, _T]:
         return AggExpr(pl.when(self.expr.ne(_pl_expr(value))).then(self.expr))
 
     def to[Q: Shape](self, dimension: BoundDimension[Q, _T]) -> AggExpr[_S_contra, Q, _T]:
@@ -1127,7 +1140,12 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
     transformation
     """
 
-    expr: pl.Expr
+    # Subclasses expose either frozen dataclass fields or computed properties.
+    # A runtime property here would prevent the dataclasses from setting the field.
+    if TYPE_CHECKING:
+
+        @property
+        def expr(self) -> pl.Expr: ...
 
     def gt[SA: Shape](
         self, other: ExoExpr[SA, _T] | _T
@@ -1214,7 +1232,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
     @overload
     def __ne__(self, other: _T) -> MesoExpr[_S_contra, bool]: ...
 
-    def __ne__[SA: Shape](  # ty: ignore[invalid-method-override]
+    def __ne__[SA: Shape](  # ty: ignore[incompatible-method-override]
         self, other: ExoExpr[SA, _T] | _T
     ) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return self.ne(other)
@@ -1226,7 +1244,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
     @overload
     def __eq__(self, other: _T) -> MesoExpr[_S_contra, bool]: ...
 
-    def __eq__[SA: Shape](  # ty: ignore[invalid-method-override]
+    def __eq__[SA: Shape](  # ty: ignore[incompatible-method-override]
         self, other: ExoExpr[SA, _T] | _T
     ) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return self.eq(other)
@@ -1417,9 +1435,9 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
     def sort(self, *, descending: bool = False) -> Expr[_S_contra, _R_contra, _T]:
         return IntermediateExpr(self.expr.sort(descending=descending))
 
-    def sort_by(
-        self, *by: ExoExpr[_S_contra, Any], descending: bool = False
-    ) -> Expr[_S_contra, _R_contra, _T]:
+    def sort_by[S: Shape](
+        self: Expr[S, _R_contra, _T], *by: ExoExpr[S, Any], descending: bool = False
+    ) -> Expr[S, _R_contra, _T]:
         return IntermediateExpr(self.expr.sort_by(*map(_pl_expr, by), descending=descending))
 
     def first(self) -> AggExpr[_S_contra, _R_contra, _T]:
@@ -1512,13 +1530,13 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
             return {normalize_enum(k): normalize_enum(v) for k, v in mapping.items()}
         return mapping
 
-    def replace(
-        self,
+    def replace[S: Shape](
+        self: Expr[S, _R_contra, _T],
         mapping: Mapping[_T, _T | None],
         *,
-        default: ExoExpr[_S_contra, _T] | _T | None = None,
+        default: ExoExpr[S, _T] | _T | None = None,
         or_null: bool = False,
-    ) -> Expr[_S_contra, _R_contra, _T]:
+    ) -> Expr[S, _R_contra, _T]:
         """
         Translate the values in the column using the given lookup table. If the lookup fails,
         this preserves the current value, use `default` or `or_null` to change this behaviour.
@@ -1937,9 +1955,9 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         return StructExprNamespace(self)
 
     @property
-    def str(
-        self: Expr[_S_contra, _R_contra, builtins.str],
-    ) -> StrExprNamespace[_S_contra, _R_contra, builtins.str]:
+    def str[S: Shape, R: Shape](
+        self: Expr[S, R, builtins.str],
+    ) -> StrExprNamespace[S, R, builtins.str]:
         return StrExprNamespace(self.cast(STRING))
 
     @property
@@ -2106,7 +2124,7 @@ class BoundDimension(Expr[_S_contra, _S_contra, _T]):
 class BoundSeries[S: Shape, T](Expr[Shape, S, T]):
     """A series bound to a name that can be inserted into shape `S`"""
 
-    expr: pl.Series
+    expr: pl.Expr
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -2577,6 +2595,17 @@ def date[S: Shape](
     year: int | ExoExpr[S, int], month: int | ExoExpr[S, int], day: int | ExoExpr[S, int]
 ) -> Expr[S, Never, datetime.date]:
     return IntermediateExpr(pl.date(_pl_expr(year), _pl_expr(month), _pl_expr(day)))
+
+
+# Prefer the element type over inferring the expression itself as a literal.
+@overload
+def concat_list[S: Shape, A: Value](
+    *exprs: ExoExpr[S, list[A]] | Sequence[A | ExoExpr[S, A]],
+) -> MesoExpr[S, list[A]]: ...
+@overload
+def concat_list[S: Shape, A](
+    *exprs: ExoExpr[S, list[A]] | Sequence[A | ExoExpr[S, A]],
+) -> MesoExpr[S, list[A]]: ...
 
 
 def concat_list[S: Shape, A](

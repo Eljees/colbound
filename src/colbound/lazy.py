@@ -215,7 +215,7 @@ class LazyFrame(Generic[_S_co]):
 
     def with_columns[A: LiteralString, AT](
         self, *columns: EndoExpr[_S_co, Any] | Alias[_S_co, A, AT]
-    ) -> LazyFrame[Intersection[_S_co, AliasShape[A, AT]]]:
+    ) -> LazyFrame[_S_co]:
         """
         Use the provided expressions to update existing columns in the shape:
 
@@ -310,7 +310,7 @@ class LazyFrame(Generic[_S_co]):
             ).agg(*(e.expr for e in agg)),
         )
 
-    def group_by(self, *keys: EndoExpr[_S_co, Any]) -> LazyGroupBy[_S_co, _S_co]:
+    def group_by[S: Shape](self: LazyFrame[S], *keys: EndoExpr[S, Any]) -> LazyGroupBy[S, S]:
         """
         Determine a series of expressions to group the dataframe by, this should be followed by an
         agg to apply aggregations to the grouped frame
@@ -402,7 +402,9 @@ class LazyFrame(Generic[_S_co]):
         """Reverse the dataframe order, so the first row is the last and so on"""
         return LazyFrame(self.shape, self.dataframe.reverse())
 
-    def suffix(self, suffixed: type[Suffixed[_S_co]] | None = None) -> LazyFrame[Suffixed[_S_co]]:
+    def suffix[S: Shape](
+        self: LazyFrame[S], suffixed: type[Suffixed[S]] | None = None
+    ) -> LazyFrame[Suffixed[S]]:
         """
         Suffix the columns of the shape to distinguish them from conflicts with other shape column
         names, retyping the dataframe as `Suffixed[CurrentShape]`:

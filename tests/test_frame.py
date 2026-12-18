@@ -578,9 +578,12 @@ def test_default_sort[F: _Frame](cls: F) -> None:
     By default, sorting should be in order of definition, since this is well defined and controlled
     by the user in Colbound
     """
-    people = cls(Person, _PEOPLE)
+    people = cls(
+        Person,
+        [("William", 81), ("Douglas", 43), ("William", 80), ("Douglas", 42)],
+        orient="row",
+    )
     accounts = cls(Account, _ACCOUNTS)
-    people = people.vstack(people.with_columns(people.s.age + 1))
     assert people.sort().collect().to_dicts() == [
         {
             "name": "Douglas",

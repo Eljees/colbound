@@ -546,7 +546,7 @@ def test_from_generator_or_iterable() -> None:
             yield {"a": i, "b": 2 * i, "c": 2**i, "d": 3**i}
 
     # iterable object
-    class Rows[T]:
+    class Rows[T: (int, str)]:
         def __init__(self, n: int, converter: Callable[[int], T]) -> None:
             self._n = n
             self._converter = converter
@@ -623,13 +623,15 @@ def test_join_dates() -> None:
     assert out.dataframe.height == df.dataframe.height
 
 
-class Left(cb.Shape):
+class SharedKey(cb.Shape):
     a = cb.dimension(int)
+
+
+class Left(SharedKey):
     left_val = cb.dimension(str)
 
 
-class Right(cb.Shape):
-    a = cb.dimension(int)
+class Right(SharedKey):
     right_val = cb.dimension(int)
 
 
@@ -640,22 +642,18 @@ def test_asof_cross_join() -> None:
     right = cb.DataFrame(
         s := Right, (s.a.set_all([1, 2, 3, 6, 7]), s.right_val.set_all([1, 2, 3, 6, 7]))
     )
-    # only test dispatch of asof join
     out = left.join_asof(right, Left.a.on(Right.a))
     assert out.dataframe.shape == (3, 3)
-    out = left.join_asof(right, (Left & Right).a.on())
-    assert out.dataframe.shape == (3, 3)
-
-    left.lazy().join_asof(right.lazy(), Left.a.on(Right.a)).collect()
-    assert out.dataframe.shape == (3, 3)
-    left.lazy().join_asof(right.lazy(), (Left & Right).a.on()).collect()
-    assert out.dataframe.shape == (3, 3)
+    assert out[Right.right_val].to_list() == [None, 3, 7]
+    assert left.join_asof(right, SharedKey.a.on()).equals(out)
+    assert left.lazy().join_asof(right.lazy(), Left.a.on(Right.a)).collect().equals(out)
+    assert left.lazy().join_asof(right.lazy(), SharedKey.a.on()).collect().equals(out)
 
     # only test dispatch of cross join
     out = left.join(right, how="cross")
     assert out.dataframe.shape == (15, 3)
 
-    left.lazy().join(right.lazy(), how="cross").collect()
+    out = left.lazy().join(right.lazy(), how="cross").collect()
     assert out.dataframe.shape == (15, 3)
 
     # only test dispatch of suffixed cross join
@@ -663,7 +661,7 @@ def test_asof_cross_join() -> None:
     out = left.join(right_s, how="cross")
     assert out.dataframe.shape == (15, 4)
 
-    left.lazy().join(right_s.lazy(), how="cross").collect()
+    out = left.lazy().join(right_s.lazy(), how="cross").collect()
     assert out.dataframe.shape == (15, 4)
 
 

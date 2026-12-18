@@ -255,9 +255,7 @@ class DataFrame(Generic[_S_co]):
         Intersection[_S_co, AliasShape[A, AT], AliasShape[B, BT], AliasShape[C, CT]]
     ]: ...
 
-    def with_columns[A: LiteralString, AT](
-        self, *columns: Any
-    ) -> DataFrame[Intersection[_S_co, AliasShape[A, AT]]]:
+    def with_columns(self, *columns: Any) -> DataFrame[_S_co]:
         """
         Use the provided expressions to update existing columns in the shape:
 
@@ -306,7 +304,7 @@ class DataFrame(Generic[_S_co]):
         """
         return self.lazy().agg(*agg).collect()
 
-    def group_by(self, *keys: EndoExpr[_S_co, Any]) -> GroupBy[_S_co, _S_co]:
+    def group_by[S: Shape](self: DataFrame[S], *keys: EndoExpr[S, Any]) -> GroupBy[S, S]:
         """
         Determine a series of expressions to group the dataframe by, this should be followed by an
         agg to apply aggregations to the grouped frame
@@ -354,7 +352,7 @@ class DataFrame(Generic[_S_co]):
         """Take a series of list columns and create a new row for each value in the list"""
         return self.lazy().explode_transform(shape, *explosions).collect()
 
-    def vstack(self, other: DataFrame[_S_co]) -> DataFrame[_S_co]:
+    def vstack(self, other: Self) -> DataFrame[_S_co]:
         # We know these share the same shape, but we don't know the order of the columns matches.
         # We select the columns to reorder them to match in the vstack
         return DataFrame(
@@ -416,7 +414,7 @@ class DataFrame(Generic[_S_co]):
         """
         return self.dataframe.to_dicts()
 
-    def iter_rows(self) -> Iterator[Row[_S_co]]:
+    def iter_rows[S: Shape](self: DataFrame[S]) -> Iterator[Row[S]]:
         """
         Yield a shape-typed `Row` for each row in the frame. Access to fields of these rows can
         be done in a well typed manner, using `row[S.column]`, which will have the right output type
@@ -430,10 +428,12 @@ class DataFrame(Generic[_S_co]):
         """The number of rows in the dataframe"""
         return len(self.dataframe)
 
-    def equals(self, other: DataFrame[_S_co]) -> bool:
+    def equals(self, other: Self) -> bool:
         return self.dataframe.equals(other.dataframe)
 
-    def suffix(self, suffixed: type[Suffixed[_S_co]] | None = None) -> DataFrame[Suffixed[_S_co]]:
+    def suffix[S: Shape](
+        self: DataFrame[S], suffixed: type[Suffixed[S]] | None = None
+    ) -> DataFrame[Suffixed[S]]:
         """
         Suffix the columns of the shape to distinguish them from conflicts with other shape column
         names, retyping the dataframe as `Suffixed[CurrentShape]`:

@@ -33,6 +33,14 @@ def test_nullable_integer_series(values: list[int | None]) -> None:
         assert series.max() == max(present, default=None)
 
 
+def test_bound_series_expression() -> None:
+    ints = cb.DataFrame(Int, (Int.integer.set_all([1, 2]),))
+    labels = cb.Series[str](pl.Series(["a", "b"])).to(IntAndStr.string)
+    assert isinstance(labels.expr, pl.Expr)
+    result = ints.lazy().transform(IntAndStr, labels.str.to_uppercase()).collect()
+    assert result[IntAndStr.string].to_list() == ["A", "B"]
+
+
 def test_series_into_frame() -> None:
     ints = cb.DataFrame(Int, (Int.integer.set_all([1, 2, 3]),))
     ints_and_strs = ints.transform(

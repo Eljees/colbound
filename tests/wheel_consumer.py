@@ -16,3 +16,15 @@ assert_type(people, cb.DataFrame[Person])
 ages = people[Person.age].to_list()
 assert_type(ages, list[int])
 assert ages == [42]
+
+updated = people.with_columns(
+    (Person.age + 1).alias("next_age"), Person.age.cast_out(str).alias("label")
+)
+assert_type(updated[updated.s.age].to_list(), list[int])
+assert_type(updated[updated.s.next_age].to_list(), list[int])
+assert_type(updated[updated.s.label].to_list(), list[str])
+assert updated.to_dicts() == [{"age": 42, "next_age": 43, "label": "42"}]
+
+history = people.with_columns(cb.concat_list((Person.age, 43)).alias("ages"))
+assert_type(history[history.s.ages].to_list(), list[list[int]])
+assert history[history.s.ages].to_list() == [[42, 43]]

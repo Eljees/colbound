@@ -35,8 +35,8 @@ test = [
     "pytest-cov>=7.1.0",
 ]
 check = [
-    "ruff>=0.15.12",
-    "ty>=0.0.65",
+    "ruff>=0.17.6",
+    "ty>=1.0.0",
 ]
 docs = [
     "zensical>=0.1.7",
