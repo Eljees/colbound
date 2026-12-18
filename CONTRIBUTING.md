@@ -17,7 +17,9 @@ run the standard checks and any additional checks that apply to your changes.
 
 | If you change… | Try this first |
 | --- | --- |
+| Markdown text | `uv run --no-sync rumdl check .` |
 | A documentation page or API docstring | `uv run --no-sync zensical build --clean --strict` |
+| TOML configuration | `uv run --no-sync tombi format --check` |
 | DataFrame behavior | `uv run --no-sync pytest tests/test_frame.py` |
 | A public type or signature | `uv run --no-sync ty check` |
 | Dependencies | [Review dependencies and licenses](#review-dependencies-and-licenses) |
@@ -49,6 +51,15 @@ assert updated.to_dicts() == [{"age": 42, "next_age": 43}]
 Use `assert_type()` in tests to capture the inference you expect from a public API. If an operation supports
 both eager and lazy frames, compare the eager result with the result of calling `collect()` on the lazy frame.
 See [the wheel test](tests/wheel_consumer.py) for examples that exercise the installed package.
+
+## Format configuration and documentation
+
+Run `uv run --no-sync tombi format` to format TOML files. Wrap Markdown prose at 120 characters and preserve
+line breaks in code blocks. After running `uv run --no-sync rumdl fmt .`, review headings, lists, and code examples.
+
+The documentation home page includes the `intro` and `guide` sections of the [README](README.md).
+Keep the snippet markers in place when editing those sections. If you rename a heading, check the anchors in
+[the home page](docs/index.md) and the links in [Getting Started](docs/getting%20started.md).
 
 ## Resolve diagnostics
 
@@ -148,7 +159,9 @@ Run these checks from the repository root before every commit.
 ```sh
 uv sync --locked
 uv run --no-sync ruff format --check
+uv run --no-sync tombi format --check
 uv run --no-sync ruff check
+uv run --no-sync rumdl check .
 uv run --no-sync ty check
 uv run --no-sync pytest --cov
 uv run --no-sync zensical build --clean --strict

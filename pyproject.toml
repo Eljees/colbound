@@ -1,19 +1,16 @@
 [project]
 name = "colbound"
 version = "0.1.0.dev0"
-requires-python = ">=3.15"
 description = "Static type checking for Polars DataFrames and expressions"
-maintainers = [{ name = "cubelitblade" }]
 readme = "README.md"
-dependencies = [
-    "polars>=2.0.0,<3",
-]
+requires-python = ">=3.15"
 license = "MIT"
 license-files = [
-    "LICENSE",
-    "licenses/typol.txt",
-    "licenses/polars.txt",
+  "LICENSE",
+  "licenses/polars.txt",
+  "licenses/typol.txt",
 ]
+maintainers = [{ name = "cubelitblade" }]
 keywords = ["polars", "typing"]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -22,43 +19,41 @@ classifiers = [
   "Programming Language :: Python :: 3.15",
   "Typing :: Typed",
 ]
+dependencies = [
+  "polars>=2.0.0,<3",
+]
 
 [project.urls]
 Homepage = "https://github.com/cubelitblade/colbound"
-Repository = "https://github.com/cubelitblade/colbound.git"
 Issues = "https://github.com/cubelitblade/colbound/issues"
+Repository = "https://github.com/cubelitblade/colbound.git"
 
 [dependency-groups]
-test = [
-    "hypothesis>=6.170.17",
-    "pytest>=9.2.0",
-    "pytest-cov>=7.1.0",
+dev = [
+  { include-group = "check" },
+  { include-group = "docs" },
+  { include-group = "test" },
 ]
 check = [
-    "ruff>=0.17.6",
-    "ty>=1.0.0",
+  "ruff>=0.17.6",
+  "rumdl>=0.3.10",
+  "tombi>=1.11.3",
+  "ty>=1.0.0",
 ]
 docs = [
-    "zensical>=0.1.7",
-    "mkdocstrings-python>=2.0.11",
-    "pymdown-extensions>=14.0",
+  "mkdocstrings-python>=2.0.11",
+  "pymdown-extensions>=14.0",
+  "zensical>=0.1.7",
 ]
-dev = [
-    {include-group = "test"},
-    {include-group = "check"},
-    {include-group = "docs"},
+test = [
+  "hypothesis>=6.170.17",
+  "pytest>=9.2.0",
+  "pytest-cov>=7.1.0",
 ]
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
 build-backend = "uv_build"
-
-[tool.uv.build-backend]
-source-include = ["tests/**/*.py", "tests/**/*.csv", "ruff.toml", "ty.toml"]
-
-[tool.pytest.ini_options]
-addopts = "--log-level=INFO -vvv"
-testpaths = ["tests"]
 
 [tool.coverage.run]
 branch = true
@@ -67,3 +62,10 @@ source = ["colbound"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
+
+[tool.pytest.ini_options]
+addopts = "--log-level=INFO -vvv"
+testpaths = ["tests"]
+
+[tool.uv.build-backend]
+source-include = ["tests/**/*.py", "tests/**/*.csv", "ruff.toml", "ty.toml"]

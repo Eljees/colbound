@@ -58,9 +58,12 @@ class FullPurchaseInfo(Customer, Purchase):
 
 ### Reading in your data
 
-Now we've got some shapes, we can pull in some data. There are multiple ways to construct a Colbound frame depending on where your data currently is. If you have the choice, use `cb.Entry` or `.set_all` since these provide typing guarantees!
+Now we've got some shapes, we can pull in some data. There are multiple ways to construct a Colbound frame depending on
+where your data currently is. If you have the choice, use `cb.Entry` or `.set_all` since these provide typing
+guarantees!
 
-- **From Polars**—Let's say you already have a Polars dataframe. It's easy to convert it into a Colbound frame by just passing it into the constructor:
+- **From Polars**—Let's say you already have a Polars dataframe. It's easy to convert it into a Colbound frame by just
+  passing it into the constructor:
 
 ```py
 purchases = cb.DataFrame(Purchase, pl_df)
@@ -72,7 +75,8 @@ purchases = cb.DataFrame(Purchase, pl_df)
 purchases = cb.DataFrame(Purchase, list_of_dicts)
 ```
 
-- **Using `cb.Entry`**—A more typed solution is to use `cb.Entry`, which enforces that all the fields set a valid for the frame, and that the fields are set to values of the correct type
+- **Using `cb.Entry`**—A more typed solution is to use `cb.Entry`, which enforces that all the fields set a valid for
+  the frame, and that the fields are set to values of the correct type
 
 ```py
 purchases = cb.DataFrame(
@@ -88,7 +92,8 @@ purchases = cb.DataFrame(
 )
 ```
 
-- **From columnar data**—If the data is in columns rather than rows, you can construct the frame by using `.set_all` for each column:
+- **From columnar data**—If the data is in columns rather than rows, you can construct the frame by using `.set_all`
+  for each column:
 
 ```py
 people = cb.DataFrame(
@@ -100,7 +105,8 @@ people = cb.DataFrame(
 )
 ```
 
-- **Reading from a file**—To read from a file, use `cb.read_csv`. This will handle any differences in casing or spacing for you:
+- **Reading from a file**—To read from a file, use `cb.read_csv`. This will handle any differences in casing or spacing
+  for you:
 
 ```py
 # customers.csv:
@@ -109,7 +115,6 @@ people = cb.DataFrame(
 #   Bob,22,87654321,CA
 customers = cb.read_csv(Customers, "customers.csv")
 ```
-
 
 ### Transforming your data
 
@@ -131,7 +136,8 @@ purchase = purchase.with_columns(
 )
 ```
 
-If your expression changes types, you will no longer be able to assign it to the same column, so you'll have to give it a new column assignment using `.to(...)`:
+If your expression changes types, you will no longer be able to assign it to the same column, so you'll have to give it
+a new column assignment using `.to(...)`:
 
 ```py
 # Name everyone with their phone number
@@ -161,7 +167,9 @@ customers.filter(customers.s.age >= 20, customers.s.state != "NY" | customers.s.
 
 #### Adding or removing columns
 
-You'll often want to define a shape with extra columns to expand your dataframes, and if you want to properly remove a column (rather than `null`ing it with `.with_columns(col.null())`) you'll need to define a shape. The easiest way is to extend a existing shape via inheritance:
+You'll often want to define a shape with extra columns to expand your dataframes, and if you want to properly remove a
+column (rather than `null`ing it with `.with_columns(col.null())`) you'll need to define a shape. The easiest way is to
+extend a existing shape via inheritance:
 
 ```py
 class PurchaseAtStore(Purchase):
@@ -185,9 +193,12 @@ purchases = purchases.with_columns(
 )
 ```
 
-Colbound tracks these added columns and their types statically, so is still able to report any typing issues with them. However, they can get harder to write out the types for, so don't make great type annotations for function signatures and interfaces. Instead, consider using `.alias` locally for when you need to add a column or two for just a little bit.
+Colbound tracks these added columns and their types statically, so is still able to report any typing issues with them.
+However, they can get harder to write out the types for, so don't make great type annotations for function signatures
+and interfaces. Instead, consider using `.alias` locally for when you need to add a column or two for just a little bit.
 
-Most commonly, you'll need to add or remove columns when joining data. This will happen automatically for you, constructing `LeftShape & RightShape`:
+Most commonly, you'll need to add or remove columns when joining data. This will happen automatically for you,
+constructing `LeftShape & RightShape`:
 
 ```py
 customer_purchases = purchases.join(customers, purchases.s.customer.on(customers.s.name), how="left")
@@ -207,9 +218,7 @@ customers_with_the_same_name = customers.join(
 ).filter(customer.s.phone != other_customers.s(Customer.phone))
 ```
 
-
 #### Aggregating values
-
 
 ```py
 # By default, this will group by all unspecified columns
@@ -228,7 +237,8 @@ spend_per_customer = purchases.group_by(Purchase.customer).agg(
 
 ### Getting out your data
 
-- To go back to Polars, just use `my_colbound_df.dataframe`. This can be especially helpful for intermediate operations where typing might not make sense
+- To go back to Polars, just use `my_colbound_df.dataframe`. This can be especially helpful for intermediate operations
+  where typing might not make sense
 - To get each row, use `df.iter_rows()`:
 
 ```py
@@ -248,7 +258,8 @@ insert_into_db(
 customer_names = purchases[purchases.s.customer].unique().to_list()  # type inferred as list[str]
 ```
 
-- Often you want to write it out to a CSV, you can simply do this with `.write_csv`, but if you want more control you can use `write_csv_of`:
+- Often you want to write it out to a CSV, you can simply do this with `.write_csv`, but if you want more control you
+  can use `write_csv_of`:
 
 ```py
 purchases.write_csv()
@@ -266,7 +277,8 @@ Apart from the obvious `cb.Shape` differences, here are a couple things you shou
 
 ### Expression targets
 
-Polars expressions have names, which you can set with `.alias`. In Colbound, these targets are associated with shapes, i.e.
+Polars expressions have names, which you can set with `.alias`. In Colbound, these targets are associated with shapes,
+i.e.
 
 ```py
 # This expression is read from a `Customer`, targets a `Customer`, and is a `str`
@@ -282,7 +294,9 @@ When expressions change type, they are no longer valid for their original shape:
 Purchase.age > 21  # Expr[Purchase, Never, bool]
 ```
 
-This is fine in some situations, like filtering, where the output is not written to a shape. Note, only the leftmost expression is used for a name, so if an expression is combined with others which are valid for a shape, then it doesn't matter that it itself has lost its shape:
+This is fine in some situations, like filtering, where the output is not written to a shape. Note, only the leftmost
+expression is used for a name, so if an expression is combined with others which are valid for a shape, then it doesn't
+matter that it itself has lost its shape:
 
 ```py
 # Filtering doesn't write to a column, so the output doesn't need to be valid for the original shape
@@ -304,7 +318,10 @@ df.with_columns(Purchase.phone_number.cast_out(str).fill_null(Purchase.name).to(
 
 #### `to`
 
-Relabelling columns is quite important in Colbound, since shapes are fixed and intermediate expressions need to be repointed to a column in the resultant shape. For this reason, `.alias` is simply called `.to` in Colbound, to be concise and make it clear we're not creating another name for it, rather matching it to which column it should end up in.
+Relabelling columns is quite important in Colbound, since shapes are fixed and intermediate expressions need to be
+repointed to a column in the resultant shape. For this reason, `.alias` is simply called `.to` in Colbound, to be
+concise and make it clear we're not creating another name for it, rather matching it to which column it should end up
+in.
 
 ```py
 # Polars
@@ -324,9 +341,10 @@ reveal_type(person_with_email[person_with_email.s.email].to_list())  # Revealed 
 
 #### `*_out`
 
-Some methods end with `_out`, i.e. `map_out` and `replace_out`. These are variants of the core methods that lose their shape:
+Some methods end with `_out`, i.e. `map_out` and `replace_out`. These are variants of the core methods that lose their
+shape:
 
-```
+```py
 # Doesn't need to lose its shape since it stays a string in the name column
 Person.name.replace(nicknames)  # Expr[Person, Person, str]
 # Loses its shape (i.e. goes to `Never`) since if `phone_number = cb.dimension(int)`, it cannot contain a string
@@ -341,7 +359,8 @@ Person.phone_number.replace_out(region_name).to(Region.name)  # Expr[Person, Reg
 
 ### `transform`
 
-In Polars we use select and with_columns, in Colbound we need to be explicit about which shape we're going to, so `transform` fills the role of these. `with_columns` is still helpful when no new columns are being added.
+In Polars we use select and with_columns, in Colbound we need to be explicit about which shape we're going to, so
+`transform` fills the role of these. `with_columns` is still helpful when no new columns are being added.
 
 ```py
 # Polars
@@ -364,7 +383,9 @@ customers.with_columns(customers.s.name.str.strip_chars(), customers.s.age + 1)
 
 #### `*_transform` helpers
 
-Some operations are more ergonomic when you can switch between shapes and transform values at the same time. For example, an aggregation is likely to need different columns than the original data, potentially dropping columns or creating list columns:
+Some operations are more ergonomic when you can switch between shapes and transform values at the same time. For
+example, an aggregation is likely to need different columns than the original data, potentially dropping columns or
+creating list columns:
 
 ```py
 class AgesOfNames(cb.Shape):
@@ -377,4 +398,5 @@ name_stats = people.group_by_transform(AgesOfNames, people.s.name.to(AgesOfNames
 )
 ```
 
-This avoids having to have awkward states, i.e. using strings to represent lists or singleton lists before aggregation, and can avoid having more intermediate shapes
+This avoids having to have awkward states, i.e. using strings to represent lists or singleton lists before aggregation,
+and can avoid having more intermediate shapes

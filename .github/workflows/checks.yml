@@ -33,6 +33,12 @@ jobs:
       - name: Lint with ruff
         run: uv run --no-sync ruff check
 
+      - name: Check TOML formatting
+        run: uv run --no-sync tombi format --check
+
+      - name: Lint Markdown
+        run: uv run --no-sync rumdl check .
+
       - name: Check types and test with locked Polars
         run: |
           uv run --no-sync ty check

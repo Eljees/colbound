@@ -1,17 +1,21 @@
 # Colbound
 
+<!-- --8<-- [start:intro] -->
+
 Colbound adds static type checking to Polars DataFrames and expressions.
 It is an independently maintained fork of [Typol](https://github.com/pdtpartners/typol).
 Start with [how it works](#how-it-works) or jump to the [full example](#full-example).
 
-* Built around [Polars](https://github.com/pola-rs/polars/) – a thin layer to keep it simple and unsurprising; Polars docs will mostly apply outside of core type concepts
+* Built around [Polars](https://github.com/pola-rs/polars/) – a thin layer to keep it simple and unsurprising; Polars
+  docs will mostly apply outside of core type concepts
 * Statically typed dataframes:
   * Build confidence before running code: points out errors before they happen
-  * Allows tooling to guide you: language servers know what columns are available and what their types are, so what operations can happen
+  * Allows tooling to guide you: language servers know what columns are available and what their types are, so what
+    operations can happen
   * Keeping structure also makes it easier to dive into long-untouched code, and can enforce consistency across systems
   * *[See full reasoning in our FAQs](#faqs)*
-* [Ty](https://github.com/astral-sh/ty) type checking — built to take advantage of the latest features like intersection types
-
+* [Ty](https://github.com/astral-sh/ty) type checking — built to take advantage of the latest features like
+  intersection types
 
 ## Migrating from Typol 0.0.10
 
@@ -24,9 +28,14 @@ Colbound requires Python 3.15 or newer and Polars 2.x (`>=2.0.0,<3`).
 * When reading CSV files directly with Polars, parse date columns before wrapping the frame.
   For example, use `pl.scan_csv(path, schema_overrides={"start": pl.Date})` for an ISO date column.
 
+<!-- --8<-- [end:intro] -->
+
 ## How it works
 
-Define your `Shape`s with the same goal as when you'd define a `Schema` in Polars. Let's say you have a dataframe that has 4 columns:
+<!-- --8<-- [start:guide] -->
+
+Define your `Shape`s with the same goal as when you'd define a `Schema` in Polars. Let's say you have a dataframe that
+has 4 columns:
 
 ```python
 import datetime
@@ -50,7 +59,8 @@ You can write well-typed expressions to operate on this data:
 email_address = accounts.s.name.str.to_lowercase() + "@" + accounts.s.website  # type: Expr[Account, Account, str]
 ```
 
-The above says it's an expression that requires an `Account` dataframe, can write to an `Account` dataframe, and results in a `str` value. If you make a type error it'll tell you:
+The above says it's an expression that requires an `Account` dataframe, can write to an `Account` dataframe, and results
+in a `str` value. If you make a type error it'll tell you:
 
 ```python
 # Unsupported `+` operation ty(unsupported-operator)
@@ -81,7 +91,8 @@ accounts.transform(Contact, email_address)
 accounts.transform(Contact, email_address.to(Contact.uid))
 ```
 
-since for (1) email address is still based off `Account.name`, and we haven't assigned it to something valid for `Contact`, and for (2) we can't assign a `str` to `Contact.uid`, which has to be an int. 
+since for (1) email address is still based off `Account.name`, and we haven't assigned it to something valid for
+`Contact`, and for (2) we can't assign a `str` to `Contact.uid`, which has to be an int.
 
 You can also update columns in the same shape:
 
@@ -99,7 +110,6 @@ accounts_with_emails = accounts.with_columns(
 reveal_type(accounts_with_emails.s.email)  # Revealed type is `BoundDimension[..., str]`
 ```
 
-
 If you change type, it won't be assignable to the same column:
 
 ```python
@@ -115,6 +125,7 @@ so you have to assign it using `.to` to one that makes sense:
 # This works fine, because `str`s make sense for `.name`
 accounts.with_columns(accounts.s.uid.cast_out(str).to(accounts.s.name))
 ```
+
 Need to filter out only interesting rows? No problem:
 
 ```python
@@ -131,7 +142,8 @@ accounts.filter(accounts.s.website + "interesting.com")
 accounts.filter(contacts.s.email.str.ends_with("interesting.com"))
 ```
 
-The first isn't a boolean expression to filter on (just a `str`), and the second tries to filter on a column of a different shape we don't have.
+The first isn't a boolean expression to filter on (just a `str`), and the second tries to filter on a column of a
+different shape we don't have.
 
 It even tracks combined shapes when you join data together!
 
@@ -158,46 +170,63 @@ the static types are always correct
 
 ## FAQs
 
-#### Why do you need static checking of dataframes?
+### Why do you need static checking of dataframes?
 
-Dataframe code can be difficult to maintain, as the shape is often quite implicit. Columns can be added and removed ad-hoc, with different sections of code having different expectations, and no way to enforce consistency statically
+Dataframe code can be difficult to maintain, as the shape is often quite implicit. Columns can be added and removed
+ad-hoc, with different sections of code having different expectations, and no way to enforce consistency statically
 
-#### Why not use Pandera/other dynamic dataframe checking?
+### Why not use Pandera/other dynamic dataframe checking?
 
-Existing tools, like Pandera, do provide dynamic verification of dataframe shapes. Whilst this can be good, it bites you at runtime which is well after a problem should be caught. It also doesn't provide any tooling benefit: types guide development by enabling autocomplete and the language server to direct you to what should and shouldn't work interactively. This hasn't been the direction the dataframes community has headed since it's data science focused, where the shapes are much more ad-hoc and transient, but fits well for code that is already well structured for dataclasses, like application level code
+Existing tools, like Pandera, do provide dynamic verification of dataframe shapes. Whilst this can be good, it bites you
+at runtime which is well after a problem should be caught. It also doesn't provide any tooling benefit: types guide
+development by enabling autocomplete and the language server to direct you to what should and shouldn't work
+interactively. This hasn't been the direction the dataframes community has headed since it's data science focused, where
+the shapes are much more ad-hoc and transient, but fits well for code that is already well structured for dataclasses,
+like application level code
 
 Simply, without static checking:
-  * there's no enforcement around dataframe expressions, only the shapes
-  * there's no enforcement going between dataframe and non-dataframe code
-  * you have to write enough tests to cover all the cases, since the shape enforcement requires the code to be run (such as in a test)
-  * your tooling doesn't help guide you as you develop
 
-#### Why not just write code that uses dataclasses?
+* there's no enforcement around dataframe expressions, only the shapes
+* there's no enforcement going between dataframe and non-dataframe code
+* you have to write enough tests to cover all the cases, since the shape enforcement requires the code to be run (such
+  as in a test)
+* your tooling doesn't help guide you as you develop
 
-- Pure Python dataclass code isn't particularly performant, so isn't fast with large amounts of data
-- Dataframes provide a whole algebra to deal with a lot of common transformations: joins, aggregations, pivots, etc. that you get for free
+### Why not just write code that uses dataclasses?
 
-#### Why not write code in a faster statically typed language?
+* Pure Python dataclass code isn't particularly performant, so isn't fast with large amounts of data
+* Dataframes provide a whole algebra to deal with a lot of common transformations: joins, aggregations, pivots, etc.
+  that you get for free
 
-- If you have an existing codebase in Python, converting some parts to use Polars requires little activation energy; existing logic can play with it well enough
-- Dataframes in Python are pretty fast, and Python can act as a quick-to-develop-in glue language for the underlying efficient logic
-- Dataframes might be the right solution regardless: they provide more than just speed—they provide the right algebraic primitives for aggregating, combining, and transforming data
+### Why not write code in a faster statically typed language?
 
-#### Why Polars?
+* If you have an existing codebase in Python, converting some parts to use Polars requires little activation energy;
+  existing logic can play with it well enough
+* Dataframes in Python are pretty fast, and Python can act as a quick-to-develop-in glue language for the underlying
+  efficient logic
+* Dataframes might be the right solution regardless: they provide more than just speed—they provide the right algebraic
+  primitives for aggregating, combining, and transforming data
 
-Static typing only works if the underlying data's shape is immutable, otherwise the type would no longer match the shape. Operations on the shape creating new shapes is the way to go, rather than mutating types/shapes in place, and this is the approach that Polars is designed for. This allows us to make the library a light layer on top of Polars, rather than a significant implementation in its own right
+### Why Polars?
 
-#### How is this meant to work for data science where shapes are so ad-hoc?
+Static typing only works if the underlying data's shape is immutable, otherwise the type would no longer match the
+shape. Operations on the shape creating new shapes is the way to go, rather than mutating types/shapes in place, and
+this is the approach that Polars is designed for. This allows us to make the library a light layer on top of Polars,
+rather than a significant implementation in its own right
 
-In short, it's not: if Polars DataFrames are `dict`s, then Colbound's are `TypedDict`s. If you have messy shapes, you don't need this, and you should stay in Polars (just like you should use `dict`s for variable keys). It's easy to go back and forth between Colbound and Polars since it's a simple wrapper, so if you have some flexibly shaped code and some that's more rigidly shaped, use Colbound and direct Polars appropriately and don't be scared of half-and-halfing it
+### How is this meant to work for data science where shapes are so ad-hoc?
 
-#### Why Ty?
+In short, it's not: if Polars DataFrames are `dict`s, then Colbound's are `TypedDict`s. If you have messy shapes, you
+don't need this, and you should stay in Polars (just like you should use `dict`s for variable keys). It's easy to go
+back and forth between Colbound and Polars since it's a simple wrapper, so if you have some flexibly shaped code and
+some that's more rigidly shaped, use Colbound and direct Polars appropriately and don't be scared of half-and-halfing it
 
-Ty supports intersection types that makes writing joins a lot less involved, it can construct the joint shape on the fly for you. If other type checkers start supporting this then there's no fundamental reason it can't work with them too. 
+### Why Ty?
 
+Ty supports intersection types that makes writing joins a lot less involved, it can construct the joint shape on the fly
+for you. If other type checkers start supporting this then there's no fundamental reason it can't work with them too.
 
-### Full example
-
+## Full example
 
 ```python
 import colbound as cb
@@ -279,3 +308,5 @@ Colbound's original contributions are licensed under the
 Code inherited from [Typol](https://github.com/cubelitblade/colbound/blob/main/licenses/typol.txt)
 and tests adapted from [Polars](https://github.com/cubelitblade/colbound/blob/main/licenses/polars.txt)
 retain their respective MIT license and copyright notices.
+
+<!-- --8<-- [end:guide] -->
