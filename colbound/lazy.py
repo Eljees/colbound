@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import re
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from itertools import chain
 from pathlib import Path
 from typing import (
     IO,
@@ -15,16 +16,13 @@ from typing import (
     Self,
     TypeVar,
     Unpack,
-    assert_never,
     cast,
     get_args,
     overload,
 )
 
-import more_itertools
 import polars as pl
 import polars.lazyframe.group_by
-from more_itertools import first, prepend
 
 from colbound.expr import (
     AggExpr,
@@ -51,6 +49,7 @@ from colbound.frame import (
     JoinOptions,
     JoinTogetherType,
     JoinType,
+    _prepare_frame_data,
     enforce_shape,
 )
 from colbound.series import LazySeries
@@ -100,42 +99,12 @@ class LazyFrame(Generic[_S_co]):
         *,
         orient: Literal["row", "col"] | None = None,
     ) -> None:
-        meta = shape.shape_meta()
         if isinstance(values, pl.LazyFrame):
             df = enforce_shape(shape, values)
-        elif isinstance(values, tuple) and isinstance(values[0], ColumnInitializer):
-            initializers = cast(tuple[ColumnInitializer[_S_co, Any], ...], values)
-            df = pl.LazyFrame({i.dimension.name: i.value for i in initializers}, schema=meta.schema)
-        elif isinstance(values, Mapping):
-            df = pl.LazyFrame(
-                {k.name if isinstance(k, BoundDimension) else k: vs for k, vs in values.items()},
-                schema=meta.schema,
-            )
-        elif isinstance(values, Iterable):
-            iterator = iter(values)
-            first = more_itertools.first(iterator, None)
-            if first is None:
-                df = pl.LazyFrame(schema=meta.schema)
-            elif isinstance(first, ColumnInitializer):
-                initializers = cast(Iterable[ColumnInitializer[_S_co, Any]], values)
-                df = pl.LazyFrame(
-                    {i.dimension.name: i.value for i in initializers}, schema=meta.schema
-                )
-            elif isinstance(first, Mapping) and type(first) is not dict:
-                values = cast(Iterable[Mapping], more_itertools.prepend(first, iterator))
-                df = pl.LazyFrame((dict(r) for r in values), schema=meta.schema)
-            else:
-                df = pl.LazyFrame(
-                    values
-                    if isinstance(values, Collection)
-                    else more_itertools.prepend(first, iterator),
-                    schema=meta.schema,
-                    orient=orient,
-                )
-        elif values is None:
-            df = pl.LazyFrame(schema=meta.schema)
         else:
-            assert_never(values)
+            df = pl.LazyFrame(
+                _prepare_frame_data(values), schema=shape.shape_meta().schema, orient=orient
+            )
         object.__setattr__(self, "dataframe", df)
         object.__setattr__(self, "shape", shape)
 
@@ -385,7 +354,7 @@ class LazyFrame(Generic[_S_co]):
     @staticmethod
     def concat[S: Shape](shape: type[S], frames: Iterable[LazyFrame[S]]) -> LazyFrame[S]:
         frames = iter(frames)
-        if head := first(frames, None):
+        if (head := next(frames, None)) is not None:
             return head.vstack(*frames)
         return LazyFrame(shape)
 
@@ -396,7 +365,7 @@ class LazyFrame(Generic[_S_co]):
         return LazyFrame(
             self.shape,
             pl.concat(
-                prepend(self.dataframe, (d.dataframe.select(columns) for d in frames)),
+                chain((self.dataframe,), (d.dataframe.select(columns) for d in frames)),
                 how="vertical",
             ),
         )

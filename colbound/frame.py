@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import re
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from itertools import chain
 from pathlib import Path
 from typing import (
     IO,
@@ -22,7 +23,6 @@ from typing import (
     overload,
 )
 
-import more_itertools
 import polars as pl
 
 from colbound.expr import (
@@ -69,6 +69,38 @@ class JoinOptions(TypedDict, total=False):
 _S_co = TypeVar("_S_co", bound=Shape, covariant=True)
 
 
+def _prepare_frame_data[S: Shape](
+    values: Iterable[Mapping[str, Any]]
+    | Iterable[tuple]
+    | Iterable[ColumnInitializer[S, Any]]
+    | Mapping[BoundDimension[S, Any], Iterable]
+    | None,
+) -> Iterable[object] | None:
+    """Convert bound columns and rows into data accepted by both Polars constructors."""
+    if values is None:
+        return None
+    if isinstance(values, Mapping):
+        return {k.name if isinstance(k, BoundDimension) else k: vs for k, vs in values.items()}
+    if not isinstance(values, Iterable):
+        assert_never(values)
+
+    iterator = iter(values)
+    first = next(iterator, None)
+    if first is None:
+        return None
+
+    # Restore the item consumed for dispatch, even when values is a one-shot iterator.
+    items = chain((first,), iterator)
+    if isinstance(first, ColumnInitializer):
+        columns = cast(Iterable[ColumnInitializer[S, Any]], items)
+        return {column.dimension.name: column.value for column in columns}
+    if isinstance(first, Mapping) and type(first) is not dict:
+        rows = cast(Iterable[Mapping[str, Any]], items)
+        return (dict(row) for row in rows)
+    # Polars uses the original sequence to infer orientation.
+    return values if isinstance(values, Collection) and values is not iterator else items
+
+
 @dataclasses.dataclass(init=False, eq=False, frozen=True)
 class DataFrame(Generic[_S_co]):
     """Shape-bound dataframe whose operations are type checked"""
@@ -107,39 +139,12 @@ class DataFrame(Generic[_S_co]):
         *,
         orient: Literal["row", "col"] | None = None,
     ) -> None:
-        meta = shape.shape_meta()
         if isinstance(values, pl.DataFrame):
             df = enforce_shape(shape, values)
-        elif isinstance(values, Mapping):
-            df = pl.DataFrame(
-                {k.name if isinstance(k, BoundDimension) else k: vs for k, vs in values.items()},
-                schema=meta.schema,
-            )
-        elif isinstance(values, Iterable):
-            iterator = iter(values)
-            first = more_itertools.first(iterator, None)
-            if first is None:
-                df = pl.DataFrame(schema=meta.schema)
-            elif isinstance(first, ColumnInitializer):
-                initializers = cast(Iterable[ColumnInitializer[_S_co, Any]], values)
-                df = pl.DataFrame(
-                    {i.dimension.name: i.value for i in initializers}, schema=meta.schema
-                )
-            elif isinstance(first, Mapping) and type(first) is not dict:
-                values = cast(Iterable[Mapping], more_itertools.prepend(first, iterator))
-                df = pl.DataFrame((dict(v) for v in values), schema=meta.schema)
-            else:
-                df = pl.DataFrame(
-                    values
-                    if isinstance(values, Collection)
-                    else more_itertools.prepend(first, iterator),
-                    schema=meta.schema,
-                    orient=orient,
-                )
-        elif values is None:
-            df = pl.DataFrame(schema=meta.schema)
         else:
-            assert_never(values)
+            df = pl.DataFrame(
+                _prepare_frame_data(values), schema=shape.shape_meta().schema, orient=orient
+            )
         object.__setattr__(self, "shape", shape)
         object.__setattr__(self, "dataframe", df)
 

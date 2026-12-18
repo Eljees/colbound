@@ -4,8 +4,6 @@ import dataclasses
 from collections.abc import ItemsView, Iterator, KeysView, Mapping, ValuesView
 from typing import Any, cast, overload
 
-from more_itertools import first
-
 from colbound.expr import BoundDimension, Initializer, Shape, StructMapping
 from colbound.types import EnumOf
 
@@ -133,9 +131,9 @@ class Entry[S: Shape](Row[S]):
         )
         ```
         """
-        if not (head := first(initializers, None)):
+        if not initializers:
             raise ValueError("Columns must be provided to initialize a row")
-        shape = head.dimension.shape
+        shape = initializers[0].dimension.shape
         if any(i.dimension.shape != shape for i in initializers):
             shapes = {i.dimension.shape for i in initializers}
             raise TypeError(f"Different shapes used to intialize a row, found {shapes}")
@@ -145,7 +143,7 @@ class Entry[S: Shape](Row[S]):
             raise AttributeError(
                 f"Not all dimensions provided to intialise shape, missing {missing}"
             )
-        return Entry(row, head.dimension.shape)
+        return Entry(row, shape)
 
     @classmethod
     def partial[T: Shape](cls, *initializers: Initializer[T, Any]) -> Entry[T]:

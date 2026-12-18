@@ -18,7 +18,6 @@ from typing import (
     runtime_checkable,
 )
 
-import more_itertools
 import polars as pl
 from polars.datatypes.classes import DataTypeClass as _PlDataTypeClass
 from polars.datatypes.classes import IntegerType as _PlIntegerType
@@ -156,7 +155,7 @@ type EnumOf[T] = Intersection[Enum, _EnumTypeConnection[T]]
 def normalize_enum[T](value: T | EnumOf[T]) -> T:
     """Normalize input values so enums are represented by their value rather than as `object`s"""
     match value:
-        case Collection() if isinstance(more_itertools.first(value, None), Enum):
+        case Collection() if isinstance(next(iter(value), None), Enum):
             return [x.value for x in value]  # type: ignore
         case Enum(value=v):
             return v
@@ -166,14 +165,15 @@ def normalize_enum[T](value: T | EnumOf[T]) -> T:
 
 def enum[E: Enum](enum: type[E]) -> Type[E]:
     """Construct a Polars `Enum` around `int` or `str`-backed enum type `enum`"""
-    base_type = more_itertools.one(frozenset(type(v.value) for v in enum._member_map_.values()))
+    values = [member.value for member in enum.__members__.values()]
+    value_types = {type(value) for value in values}
+    if len(value_types) != 1:
+        raise ValueError(f"{enum.__name__} must have exactly one value type")
+    base_type = value_types.pop()
     if base_type is str:
-        values = [v.value for v in enum._member_map_.values()]
         pl_ty = pl.Enum(values)
     elif base_type is int:
-        min_value = min(v.value for v in enum._member_map_.values())
-        max_value = max(v.value for v in enum._member_map_.values())
-        pl_ty = integer_for(min_value, max_value)
+        pl_ty = integer_for(min(values), max(values))
     else:
         pl_ty = pl.DataType.from_python(base_type)
 

@@ -6,7 +6,6 @@ description = "Static type checking for Polars DataFrames and expressions"
 maintainers = [{ name = "cubelitblade" }]
 readme = "README.md"
 dependencies = [
-    "more-itertools>=8.0.0",
     "polars>=2.0.0,<3",
 ]
 license = "MIT"

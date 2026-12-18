@@ -42,6 +42,19 @@ def test_construct_from_entries[F: _Frame](cls: F) -> None:
 
 
 @data_and_lazy
+def test_construct_from_column_iterator[F: _Frame](cls: F) -> None:
+    columns = iter((Person.name.set_all(["Douglas"]), Person.age.set_all([42])))
+    assert cls(Person, columns).collect().to_dicts() == [{"name": "Douglas", "age": 42}]
+
+
+@data_and_lazy
+def test_construct_from_empty_tuple[F: _Frame](cls: F) -> None:
+    frame = cls(Person, ()).collect().dataframe
+    assert frame.is_empty()
+    assert frame.schema == Person.shape_meta().schema
+
+
+@data_and_lazy
 def test_with_columns[F: _Frame](cls: F) -> None:
     frame = cls(Person, _PEOPLE)
     assert frame.with_columns(
@@ -232,6 +245,20 @@ def test_transform_suffixed_self_join_transform_lf() -> None:
         {"username": "will", "email": "will@wilberforce.net"},
         {"username": "william", "email": "william@example.net"},
     ]
+
+
+def test_enum_requires_one_value_type() -> None:
+    class Empty(Enum):
+        pass
+
+    class Mixed(Enum):
+        FIRST = 1
+        SECOND = "two"
+
+    with pytest.raises(ValueError):
+        cb.dimension(Empty)
+    with pytest.raises(ValueError):
+        cb.dimension(Mixed)
 
 
 class Suit(Enum):

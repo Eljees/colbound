@@ -30,7 +30,6 @@ from typing import (
 import polars as pl
 import polars.datatypes
 import polars.expr.whenthen
-from more_itertools import first
 
 from colbound.series import Series
 from colbound.types import (
@@ -1507,9 +1506,9 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
 
     @staticmethod
     def _normalize_mapping[A, B](mapping: Mapping[A, B]) -> Mapping[A, B]:
-        # To avoid processing large mappings we don't need to, we can just check one element, since
-        # we should assume all element
-        if mapping and builtins.any(isinstance(x, enum.Enum) for x in first(mapping.items(), ())):
+        # Assume uniform key and value types so we only need to inspect one pair.
+        pair = next(iter(mapping.items()), ())
+        if builtins.any(isinstance(x, enum.Enum) for x in pair):
             return {normalize_enum(k): normalize_enum(v) for k, v in mapping.items()}
         return mapping
 
