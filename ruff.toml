@@ -1,0 +1,96 @@
+line-length = 120
+target-version = "py315"
+src = ["src"]
+indent-width = 4
+preview = false
+unsafe-fixes = false
+
+[format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+skip-magic-trailing-comma = false
+docstring-code-format = true
+
+[lint]
+preview = true
+explicit-preview-rules = true
+
+select = [
+  "ANN",
+  "B",
+  "C4",
+  "D",
+  "E",
+  "F",
+  "FA",
+  "FBT003",
+  "FURB",
+  "G",
+  "I",
+  "ICN",
+  "LOG",
+  "N",
+  "PERF",
+  "PIE",
+  "PLC",
+  "PLE",
+  "PLR",
+  "PLW",
+  "PTH",
+  "PYI",
+  "RSE",
+  "RUF",
+  "SIM",
+  "T10",
+  "UP",
+  "ISC004",
+  "RET501",
+  "RET502",
+  "RET504",
+  "TD002",
+  "TID251",
+  "TID253",
+  "W605",
+]
+
+ignore = [
+  "B905",  # Allow adjacent pairs with zip(items, items[1:]).
+  "E741",
+  "E501",  # Leave line wrapping to the formatter.
+  "PYI025",
+  "PYI041",  # Keep int and float distinct in type annotations.
+  "PLR09",
+  "RUF021",
+  "SIM118",
+  "UP040",  # Some aliases are also used at runtime.
+  "UP046",  # Explicit variance is required on several generic classes.
+  "D1",
+  "D205",
+  "D400",
+  "D401",
+  "D404",
+]
+
+[lint.per-file-ignores]
+"tests/**/*.py" = ["PLR2004", "DTZ001"]
+
+[lint.flake8-tidy-imports]
+banned-module-level-imports = ["ty_extensions"]
+
+[lint.flake8-tidy-imports.banned-api]
+"path".msg = "Use `pathlib` instead."
+"pytz".msg = "Use built-in `zoneinfo` instead."
+
+[lint.flake8-comprehensions]
+allow-dict-calls-with-keyword-arguments = true
+
+[lint.flake8-import-conventions.aliases]
+"colbound" = "cb"
+"polars" = "pl"
+
+[lint.isort]
+split-on-trailing-comma = true
+
+[lint.pydocstyle]
+convention = "numpy"

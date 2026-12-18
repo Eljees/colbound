@@ -122,9 +122,7 @@ class DataFrame(Generic[_S_co]):
         | None = None,
     ) -> None: ...
     @overload
-    def __init__(
-        self, of: type[_S_co], /, values: Iterable[tuple], *, orient: Literal["row", "col"] = ...
-    ) -> None: ...
+    def __init__(self, of: type[_S_co], /, values: Iterable[tuple], *, orient: Literal["row", "col"] = ...) -> None: ...
 
     def __init__(
         self,
@@ -142,9 +140,7 @@ class DataFrame(Generic[_S_co]):
         if isinstance(values, pl.DataFrame):
             df = enforce_shape(shape, values)
         else:
-            df = pl.DataFrame(
-                _prepare_frame_data(values), schema=shape.shape_meta().schema, orient=orient
-            )
+            df = pl.DataFrame(_prepare_frame_data(values), schema=shape.shape_meta().schema, orient=orient)
         object.__setattr__(self, "shape", shape)
         object.__setattr__(self, "dataframe", df)
 
@@ -251,9 +247,7 @@ class DataFrame(Generic[_S_co]):
         alias3: Alias[_S_co, C, CT],
         /,
         *columns: EndoExpr[_S_co, Any],
-    ) -> DataFrame[
-        Intersection[_S_co, AliasShape[A, AT], AliasShape[B, BT], AliasShape[C, CT]]
-    ]: ...
+    ) -> DataFrame[Intersection[_S_co, AliasShape[A, AT], AliasShape[B, BT], AliasShape[C, CT]]]: ...
 
     def with_columns(self, *columns: Any) -> DataFrame[_S_co]:
         """
@@ -262,7 +256,7 @@ class DataFrame(Generic[_S_co]):
         ```py
         customers.with_columns(
             customers.s.age + 1,  # Add one to their age
-            customers.s.name.fill_null(customers.s.phone)  # Use their phone number as a backup name
+            customers.s.name.fill_null(customers.s.phone),  # Use their phone number as a backup name
         )
         ```
 
@@ -270,9 +264,7 @@ class DataFrame(Generic[_S_co]):
         """
         return self.lazy().with_columns(*columns).collect()
 
-    def transform[SNew: Shape](
-        self, shape: type[SNew], *transforms: Expr[_S_co, SNew, Any]
-    ) -> DataFrame[SNew]:
+    def transform[SNew: Shape](self, shape: type[SNew], *transforms: Expr[_S_co, SNew, Any]) -> DataFrame[SNew]:
         """
         Convert from one shape to another shape, using the provided expressions to map columns in
         the current shape to columns in the new shape:
@@ -323,9 +315,7 @@ class DataFrame(Generic[_S_co]):
         """
         return self.lazy().agg_transform(shape, *agg).collect()
 
-    def group_by_transform[Q: Shape](
-        self, shape: type[Q], *keys: Expr[_S_co, Q, Any]
-    ) -> GroupBy[_S_co, Q]:
+    def group_by_transform[Q: Shape](self, shape: type[Q], *keys: Expr[_S_co, Q, Any]) -> GroupBy[_S_co, Q]:
         """
         Determine a series of expressions to group the dataframe by, this should be followed by an
         agg to apply aggregations to the grouped frame
@@ -337,9 +327,7 @@ class DataFrame(Generic[_S_co]):
         Take a series of list columns and create a new row for each value in the list:
 
         ```
-        accounts.explode(
-            Account.link_name.implode().over(Account.type).list.explode_to(Account.link_name)
-        )
+        accounts.explode(Account.link_name.implode().over(Account.type).list.explode_to(Account.link_name))
         ```
 
         The above will create a new row for every linked name from any account for the same type
@@ -355,9 +343,7 @@ class DataFrame(Generic[_S_co]):
     def vstack(self, other: Self) -> DataFrame[_S_co]:
         # We know these share the same shape, but we don't know the order of the columns matches.
         # We select the columns to reorder them to match in the vstack
-        return DataFrame(
-            self.shape, self.dataframe.vstack(other.dataframe.select(self.dataframe.columns))
-        )
+        return DataFrame(self.shape, self.dataframe.vstack(other.dataframe.select(self.dataframe.columns)))
 
     @staticmethod
     def concat[S: Shape](shape: type[S], frames: Iterable[DataFrame[S]]) -> DataFrame[S]:
@@ -386,9 +372,7 @@ class DataFrame(Generic[_S_co]):
     ) -> DataFrame[_S_co]:
         return (
             self.lazy()
-            .sort(
-                *exprs, descending=descending, nulls_last=nulls_last, maintain_order=maintain_order
-            )
+            .sort(*exprs, descending=descending, nulls_last=nulls_last, maintain_order=maintain_order)
             .collect()
         )
 
@@ -431,9 +415,7 @@ class DataFrame(Generic[_S_co]):
     def equals(self, other: Self) -> bool:
         return self.dataframe.equals(other.dataframe)
 
-    def suffix[S: Shape](
-        self: DataFrame[S], suffixed: type[Suffixed[S]] | None = None
-    ) -> DataFrame[Suffixed[S]]:
+    def suffix[S: Shape](self: DataFrame[S], suffixed: type[Suffixed[S]] | None = None) -> DataFrame[Suffixed[S]]:
         """
         Suffix the columns of the shape to distinguish them from conflicts with other shape column
         names, retyping the dataframe as `Suffixed[CurrentShape]`:
@@ -475,15 +457,11 @@ class DataFrame(Generic[_S_co]):
     @overload
     def glimpse(self, *, return_type: None = None) -> None: ...
 
-    def glimpse(
-        self, *, return_type: Literal["string", "frame"] | None = None
-    ) -> str | pl.DataFrame | None:
+    def glimpse(self, *, return_type: Literal["string", "frame"] | None = None) -> str | pl.DataFrame | None:
         """Print a dense preview DataFrame"""
         return self.dataframe.glimpse(return_type=return_type)
 
-    def pipe[**P, T](
-        self, function: Callable[Concatenate[Self, P], T], *args: P.args, **kwargs: P.kwargs
-    ) -> T:
+    def pipe[**P, T](self, function: Callable[Concatenate[Self, P], T], *args: P.args, **kwargs: P.kwargs) -> T:
         return function(self, *args, **kwargs)
 
     @staticmethod
@@ -514,10 +492,7 @@ class DataFrame(Generic[_S_co]):
             # shape alphanumerically case-insenstively
             headers_only = pl.read_csv(source, infer_schema_length=0, skip_rows=skip_rows, n_rows=0)
             columns = {re.sub(r"[\W_]", "", h).lower(): h for h in headers_only.columns}
-            mappings = {
-                d: columns[re.sub(r"[\W_]", "", d.name).lower()]
-                for d in shape.shape_meta().dimensions
-            }
+            mappings = {d: columns[re.sub(r"[\W_]", "", d.name).lower()] for d in shape.shape_meta().dimensions}
 
         return DataFrame(
             shape,
@@ -538,9 +513,7 @@ class DataFrame(Generic[_S_co]):
     def write_csv(
         self,
         sink: None = None,
-        mappings: Mapping[BoundDimension[_S_co, Any], str]
-        | Sequence[BoundDimension[_S_co, Any]]
-        | None = None,
+        mappings: Mapping[BoundDimension[_S_co, Any], str] | Sequence[BoundDimension[_S_co, Any]] | None = None,
         *,
         include_header: bool = True,
         null_marker: str | None = None,
@@ -553,9 +526,7 @@ class DataFrame(Generic[_S_co]):
     def write_csv(
         self,
         sink: IO[str] | str | Path | IO[bytes],
-        mappings: Mapping[BoundDimension[_S_co, Any], str]
-        | Sequence[BoundDimension[_S_co, Any]]
-        | None = None,
+        mappings: Mapping[BoundDimension[_S_co, Any], str] | Sequence[BoundDimension[_S_co, Any]] | None = None,
         *,
         include_header: bool = True,
         null_marker: str | None = None,
@@ -568,9 +539,7 @@ class DataFrame(Generic[_S_co]):
     def write_csv(
         self,
         sink: IO[str] | str | Path | IO[bytes] | None = None,
-        mappings: Mapping[BoundDimension[_S_co, Any], str]
-        | Sequence[BoundDimension[_S_co, Any]]
-        | None = None,
+        mappings: Mapping[BoundDimension[_S_co, Any], str] | Sequence[BoundDimension[_S_co, Any]] | None = None,
         *,
         include_header: bool = True,
         null_marker: str | None = None,
@@ -584,10 +553,7 @@ class DataFrame(Generic[_S_co]):
         `mappings` to select which columns to output in order and rename them, e.g.
 
         ```
-        {
-            Account.name: "Account Name",
-            Account.broker: "Broker"
-        }
+        {Account.name: "Account Name", Account.broker: "Broker"}
         ```
 
         or just provide a sequence of relevant columns in order: `(Account.name, Account.broker)`
@@ -769,9 +735,7 @@ class DataFrame(Generic[_S_co]):
     def quantile(
         self,
         quantile: float,
-        interpolation: Literal[
-            "nearest", "higher", "lower", "midpoint", "linear", "equiprobable"
-        ] = "nearest",
+        interpolation: Literal["nearest", "higher", "lower", "midpoint", "linear", "equiprobable"] = "nearest",
     ) -> DataFrame[_S_co]:
         """
         Take the `quantile`th (0.25, 0.75, etc.) value, using interpolation if there is no such
@@ -788,9 +752,7 @@ class DataFrame(Generic[_S_co]):
         """
         return DataFrame(self.shape, self.dataframe.shift(n))
 
-    def gather(
-        self, indices: Series[int] | Sequence[int], *, null_on_oob: bool = False
-    ) -> DataFrame[_S_co]:
+    def gather(self, indices: Series[int] | Sequence[int], *, null_on_oob: bool = False) -> DataFrame[_S_co]:
         """For each index in the provided indices, take the row at that index"""
         ix = indices.data if isinstance(indices, Series) else indices
         return DataFrame(self.shape, self.dataframe.gather(ix, null_on_oob=null_on_oob))
@@ -828,16 +790,12 @@ def enforce_shape[S: Shape](shape: type[S], dataframe: pl.DataFrame) -> pl.DataF
 def enforce_shape[S: Shape](shape: type[S], dataframe: pl.LazyFrame) -> pl.LazyFrame: ...
 
 
-def enforce_shape[S: Shape](
-    shape: type[S], dataframe: pl.DataFrame | pl.LazyFrame
-) -> pl.DataFrame | pl.LazyFrame:
+def enforce_shape[S: Shape](shape: type[S], dataframe: pl.DataFrame | pl.LazyFrame) -> pl.DataFrame | pl.LazyFrame:
     """
     Select the relevant columns from the Polars frame and strict cast them to ensure they are
     typed correctly. This is effectively to project-and-assert `shape`
     """
-    return dataframe.select(
-        pl.col(d).cast(t, strict=True) for d, t in shape.shape_meta().datatypes.items()
-    )
+    return dataframe.select(pl.col(d).cast(t, strict=True) for d, t in shape.shape_meta().datatypes.items())
 
 
 @dataclasses.dataclass

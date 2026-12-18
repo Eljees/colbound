@@ -156,9 +156,7 @@ customers.with_columns(customers.s.phone.cast_out(str))
 Filtering is pretty simple, you just need to create a boolean expression:
 
 ```py
-customers.filter(
-    customers.s.age >= 20, customers.s.state != "NY" | customers.s.name.str.starts_with("J")
-)
+customers.filter(customers.s.age >= 20, customers.s.state != "NY" | customers.s.name.str.starts_with("J"))
 ```
 
 #### Adding or removing columns
@@ -183,10 +181,7 @@ However, you can write this in a more Polars fashion if you're just adding a few
 
 ```py
 purchases = purchases.with_columns(
-    cb.when(purchases.s.product.str.contains("Ice Cream"))
-    .then("Beach")
-    .otherwise("Downtown")
-    .alias("location")
+    cb.when(purchases.s.product.str.contains("Ice Cream")).then("Beach").otherwise("Downtown").alias("location")
 )
 ```
 
@@ -195,9 +190,7 @@ Colbound tracks these added columns and their types statically, so is still able
 Most commonly, you'll need to add or remove columns when joining data. This will happen automatically for you, constructing `LeftShape & RightShape`:
 
 ```py
-customer_purchases = purchases.join(
-    customers, purchases.s.customer.on(customers.s.name), how="left"
-)
+customer_purchases = purchases.join(customers, purchases.s.customer.on(customers.s.name), how="left")
 ```
 
 If there are conflicts when joining columns, you can add suffixes to one of the frames to refer to them independently:
@@ -241,9 +234,7 @@ spend_per_customer = purchases.group_by(Purchase.customer).agg(
 ```py
 insert_into_db(
     CustomerObj(
-        name=row[
-            Customer.name
-        ],  # Each of these is correctly typed as `str` or `int`, so is type checked
+        name=row[Customer.name],  # Each of these is correctly typed as `str` or `int`, so is type checked
         age=row[Customer.age],
         state=row[Customer.state],
     )
@@ -326,9 +317,7 @@ Relabelling columns is quite important in Colbound, since shapes are fixed and i
 `.alias` instead can be used to alias an expression to a new column, that doesn't need to be part of an existing shape:
 
 ```py
-person_with_email = person.with_columns(
-    (person.s.name.to_lowercase() + "@example.com").alias("email")
-)
+person_with_email = person.with_columns((person.s.name.to_lowercase() + "@example.com").alias("email"))
 # Colbound can track your added column names and still type them correctly
 reveal_type(person_with_email[person_with_email.s.email].to_list())  # Revealed type `list[str]`
 ```

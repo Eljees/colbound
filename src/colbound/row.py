@@ -30,9 +30,7 @@ class Row[S: Shape](Mapping[str, Any]):
     def __post_init__(self) -> None:
         """Ensure only present columns are set in the mapping"""
         if None in self.mapping.values():
-            object.__setattr__(
-                self, "mapping", {k: v for k, v in self.mapping.items() if v is not None}
-            )
+            object.__setattr__(self, "mapping", {k: v for k, v in self.mapping.items() if v is not None})
 
     @classmethod
     def from_struct_mapping(cls, mapping: StructMapping[S]) -> Row[S]:
@@ -140,9 +138,7 @@ class Entry[S: Shape](Row[S]):
         row = {i.dimension.name: i.value for i in initializers}
         if not partial and row.keys() != shape.shape_meta().datatypes.keys():
             missing = shape.shape_meta().datatypes.keys() - row.keys()
-            raise AttributeError(
-                f"Not all dimensions provided to intialise shape, missing {missing}"
-            )
+            raise AttributeError(f"Not all dimensions provided to intialise shape, missing {missing}")
         return Entry(row, shape)
 
     @classmethod

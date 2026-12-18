@@ -17,9 +17,7 @@ ages = people[Person.age].to_list()
 assert_type(ages, list[int])
 assert ages == [42]
 
-updated = people.with_columns(
-    (Person.age + 1).alias("next_age"), Person.age.cast_out(str).alias("label")
-)
+updated = people.with_columns((Person.age + 1).alias("next_age"), Person.age.cast_out(str).alias("label"))
 assert_type(updated[updated.s.age].to_list(), list[int])
 assert_type(updated[updated.s.next_age].to_list(), list[int])
 assert_type(updated[updated.s.label].to_list(), list[str])

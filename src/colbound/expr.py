@@ -115,9 +115,7 @@ type WithColumn[S, A: LiteralString, T] = Intersection[S, AliasShape[A, T]]
 class ShapeType(type):
     """Metaclass defining shape-level operators"""
 
-    def shape_intersection[S: Shape, Q: Shape](
-        cls: type[S], other: type[Q]
-    ) -> Intersection[type[S], type[Q]]:
+    def shape_intersection[S: Shape, Q: Shape](cls: type[S], other: type[Q]) -> Intersection[type[S], type[Q]]:
         return cls & other
 
     def with_column[S: Shape, A: LiteralString, T](
@@ -174,9 +172,7 @@ class Dimension[T]:
     ty: Type[T]
     name: str = ""
 
-    def __get__[S: Shape](
-        self, shape: S | None, shape_type: type[S] | None = None
-    ) -> BoundDimension[S, T]:
+    def __get__[S: Shape](self, shape: S | None, shape_type: type[S] | None = None) -> BoundDimension[S, T]:
         """
         This is the secret sauce: when a shape's dimensions are accessed by `MyShape.my_dimension`,
         this binds the shape to the dimension at the type level, which means this shape can then
@@ -231,9 +227,7 @@ class Alias(Generic[_S_contra, _A, _T]):
     name: _A
     source_expr: ExoExpr[_S_contra, _T]
 
-    def construct_shape(
-        self, context: pl.Schema | pl.DataFrame | pl.LazyFrame
-    ) -> type[AliasShape[_A, _T]]:
+    def construct_shape(self, context: pl.Schema | pl.DataFrame | pl.LazyFrame) -> type[AliasShape[_A, _T]]:
         pl_ty = pl.dtype_of(self.expr).collect_dtype(context)
         ty = Type(cast(type[_T], pl_ty.to_python()), pl_ty)
 
@@ -288,9 +282,7 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
 
     expr: pl.Expr
 
-    def coalesce[S: Shape](
-        self: AggExpr[S, _R_contra, _T], *others: ExoAggExpr[S, _T]
-    ) -> AggExpr[S, _R_contra, _T]:
+    def coalesce[S: Shape](self: AggExpr[S, _R_contra, _T], *others: ExoAggExpr[S, _T]) -> AggExpr[S, _R_contra, _T]:
         return AggExpr(pl.coalesce(self.expr, *map(_pl_expr, others)))
 
     def null_when_eq[S: Shape](
@@ -368,9 +360,7 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
     @overload
     def __sub__[SA: Shape](
         self: AggExpr[_S_contra, _R_contra, datetime.date | datetime.datetime],
-        other: ExoAggExpr[SA, datetime.date | datetime.datetime]
-        | datetime.date
-        | datetime.datetime,
+        other: ExoAggExpr[SA, datetime.date | datetime.datetime] | datetime.date | datetime.datetime,
     ) -> MesoAggExpr[Intersection[_S_contra, SA], datetime.timedelta]: ...
     @overload
     def __sub__[SA: Shape](
@@ -454,9 +444,7 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
         return AggExpr(self.expr ** _pl_expr(other))
 
     @overload
-    def __rpow__[SA: Shape](
-        self, other: ExoAggExpr[SA, _T] | _T
-    ) -> MesoAggExpr[Intersection[_S_contra, SA], _T]: ...
+    def __rpow__[SA: Shape](self, other: ExoAggExpr[SA, _T] | _T) -> MesoAggExpr[Intersection[_S_contra, SA], _T]: ...
     @overload
     def __rpow__[SA: Shape, N: float | Decimal](
         self: AggExpr[_S_contra, _R_contra, N], other: ExoAggExpr[SA, int] | int
@@ -593,17 +581,13 @@ class StrExprNamespace[S: Shape, R: Shape, T]:
         substr = _pl_expr(substring)
         return IntermediateExpr(self.expr.expr.str.contains(substr, literal=literal))
 
-    def contains_any(
-        self, substrings: Collection[str], *, ascii_case_insensitive: bool = False
-    ) -> MesoExpr[S, bool]:
+    def contains_any(self, substrings: Collection[str], *, ascii_case_insensitive: bool = False) -> MesoExpr[S, bool]:
         """
         Whether each column value contains the substring (or if `ascii_case_insensitive` is set, then
         the match can be either upper or lower case)
         """
         return IntermediateExpr(
-            self.expr.expr.str.contains_any(
-                substrings, ascii_case_insensitive=ascii_case_insensitive
-            )
+            self.expr.expr.str.contains_any(substrings, ascii_case_insensitive=ascii_case_insensitive)
         )
 
     def count_matches[Q: Shape](
@@ -635,9 +619,7 @@ class StrExprNamespace[S: Shape, R: Shape, T]:
         """Extract the 1st or `group_index`th regex capture group from the column"""
         return IntermediateExpr(self.expr.expr.str.extract(_pl_expr(pattern), group_index))
 
-    def extract_all[Q: Shape](
-        self, pattern: ExoExpr[Q, str] | str
-    ) -> MesoExpr[Intersection[S, Q], list[str]]:
+    def extract_all[Q: Shape](self, pattern: ExoExpr[Q, str] | str) -> MesoExpr[Intersection[S, Q], list[str]]:
         """Extract all regex capture group as a list from the column"""
         return IntermediateExpr(self.expr.expr.str.extract_all(_pl_expr(pattern)))
 
@@ -720,21 +702,15 @@ class StrExprNamespace[S: Shape, R: Shape, T]:
         """Ensure the strings are at least `length` long, adding `fill_char` to make up the difference"""
         return IntermediateExpr(self.expr.expr.str.pad_start(_pl_expr(length), fill_char))
 
-    def json_path_match[Q: Shape](
-        self, json_path: ExoExpr[Q, str] | str
-    ) -> Expr[Intersection[S, Q], S, str]:
+    def json_path_match[Q: Shape](self, json_path: ExoExpr[Q, str] | str) -> Expr[Intersection[S, Q], S, str]:
         """Extract the value from the JSON string at the given path"""
         return IntermediateExpr(self.expr.expr.str.json_path_match(_pl_expr(json_path)))
 
-    def starts_with[Q: Shape](
-        self, suffix: ExoExpr[Q, str] | str
-    ) -> MesoExpr[Intersection[S, Q], bool]:
+    def starts_with[Q: Shape](self, suffix: ExoExpr[Q, str] | str) -> MesoExpr[Intersection[S, Q], bool]:
         """Whether each column value starts with the given fixed string"""
         return IntermediateExpr(self.expr.expr.str.starts_with(_pl_expr(suffix)))
 
-    def ends_with[Q: Shape](
-        self, suffix: ExoExpr[Q, str] | str
-    ) -> MesoExpr[Intersection[S, Q], bool]:
+    def ends_with[Q: Shape](self, suffix: ExoExpr[Q, str] | str) -> MesoExpr[Intersection[S, Q], bool]:
         """Whether each column value ends with the given fixed string"""
         return IntermediateExpr(self.expr.expr.str.ends_with(_pl_expr(suffix)))
 
@@ -761,9 +737,7 @@ class StrExprNamespace[S: Shape, R: Shape, T]:
         Replace `n` matches for `pattern` (regex, or fixed-string if `literal` is `True`) with
         `value`
         """
-        return IntermediateExpr(
-            self.expr.expr.str.replace(_pl_expr(pattern), _pl_expr(value), literal=literal, n=n)
-        )
+        return IntermediateExpr(self.expr.expr.str.replace(_pl_expr(pattern), _pl_expr(value), literal=literal, n=n))
 
     def replace_all[SA: Shape, SB: Shape](
         self, pattern: ExoExpr[SA, str] | str, value: ExoExpr[SB, str] | str, literal: bool = False
@@ -772,20 +746,12 @@ class StrExprNamespace[S: Shape, R: Shape, T]:
         Replace all matches for `pattern` (regex, or fixed-string if `literal` is `True`) with
         `value`
         """
-        return IntermediateExpr(
-            self.expr.expr.str.replace_all(_pl_expr(pattern), _pl_expr(value), literal=literal)
-        )
+        return IntermediateExpr(self.expr.expr.str.replace_all(_pl_expr(pattern), _pl_expr(value), literal=literal))
 
     def replace_many[SA: Shape, SB: Shape](
         self,
-        patterns: Collection[ExoExpr[SA, str] | str]
-        | ExoExpr[SA, list[str]]
-        | ExoExpr[SA, str]
-        | str,
-        replace_with: Collection[ExoExpr[SB, str] | str]
-        | ExoExpr[SB, list[str]]
-        | ExoExpr[SB, str]
-        | str,
+        patterns: Collection[ExoExpr[SA, str] | str] | ExoExpr[SA, list[str]] | ExoExpr[SA, str] | str,
+        replace_with: Collection[ExoExpr[SB, str] | str] | ExoExpr[SB, list[str]] | ExoExpr[SB, str] | str,
         *,
         ascii_case_insensitive: bool = False,
         leftmost: bool = False,
@@ -802,9 +768,7 @@ class StrExprNamespace[S: Shape, R: Shape, T]:
             else _pl_expr(replace_with)
         )
         return IntermediateExpr(
-            self.expr.expr.str.replace_many(
-                pats, rws, ascii_case_insensitive=ascii_case_insensitive, leftmost=leftmost
-            )
+            self.expr.expr.str.replace_many(pats, rws, ascii_case_insensitive=ascii_case_insensitive, leftmost=leftmost)
         )
 
     def strip_chars[SA: Shape](
@@ -847,9 +811,7 @@ class StrExprNamespace[S: Shape, R: Shape, T]:
         time_unit: Literal["ns", "us", "ms"] | None = None,
         strict: bool = True,
     ) -> MesoExpr[S, datetime.date]:
-        return IntermediateExpr(
-            self.expr.expr.str.to_datetime(format, strict=strict, time_unit=time_unit)
-        )
+        return IntermediateExpr(self.expr.expr.str.to_datetime(format, strict=strict, time_unit=time_unit))
 
     def to_lowercase(self) -> Expr[S, R, T]:
         return IntermediateExpr(self.expr.expr.str.to_lowercase())
@@ -886,9 +848,7 @@ class StrExprNamespace[S: Shape, R: Shape, T]:
         """Break a string into a list of strings, using `sep` as the separator"""
         return IntermediateExpr(self.expr.expr.str.split(_pl_expr(sep), **options))
 
-    def splitn[SA: Shape](
-        self, sep: ExoExpr[SA, str] | str, n: int
-    ) -> MesoExpr[Intersection[S, SA], list[str]]:
+    def splitn[SA: Shape](self, sep: ExoExpr[SA, str] | str, n: int) -> MesoExpr[Intersection[S, SA], list[str]]:
         """Break a string into a list of `n` strings, using `sep` as the separator"""
         return IntermediateExpr(self.expr.expr.str.splitn(_pl_expr(sep), n))
 
@@ -896,9 +856,7 @@ class StrExprNamespace[S: Shape, R: Shape, T]:
         self, sep: ExoExpr[SA, str] | str, n: int, *, inclusive: bool = False
     ) -> MesoExpr[Intersection[S, SA], list[str]]:
         """Break a string into a list of exactly `n` strings, using `sep` as the separator"""
-        return IntermediateExpr(
-            self.expr.expr.str.split_exact(_pl_expr(sep), n, inclusive=inclusive)
-        )
+        return IntermediateExpr(self.expr.expr.str.split_exact(_pl_expr(sep), n, inclusive=inclusive))
 
     def slice[SA: Shape, SB: Shape](
         self, offset: ExoExpr[SA, int] | int, length: ExoExpr[SB, int] | int | None = None
@@ -908,9 +866,7 @@ class StrExprNamespace[S: Shape, R: Shape, T]:
         set to `None`
         """
         return IntermediateExpr(
-            self.expr.expr.str.slice(
-                _pl_expr(offset), _pl_expr(length) if length is not None else None
-            )
+            self.expr.expr.str.slice(_pl_expr(offset), _pl_expr(length) if length is not None else None)
         )
 
 
@@ -924,9 +880,7 @@ class DtExprNamespace[S: Shape, R: Shape, T]:
         """Just take the date component of a datetime"""
         return IntermediateExpr(self.expr.expr.dt.date())
 
-    def offset_by[Q: Shape](
-        self, offset: str | ExoExpr[Q, str]
-    ) -> Expr[Intersection[S, Q], R, datetime.date]:
+    def offset_by[Q: Shape](self, offset: str | ExoExpr[Q, str]) -> Expr[Intersection[S, Q], R, datetime.date]:
         """
         Add an amount of time to a date or datetime, see `pl.offset_by` for all allowed interval
         strings, but examples include `-1y` or `6mo3m2s`
@@ -1033,19 +987,13 @@ class ListExprNamespace[S: Shape, R: Shape, T]:
         """
         return IntermediateExpr(self.expr.expr.list.explode())
 
-    def set_difference[Q: Shape](
-        self, other: ExoExpr[Q, list[T]] | list[T]
-    ) -> Expr[Intersection[S, Q], R, list[T]]:
+    def set_difference[Q: Shape](self, other: ExoExpr[Q, list[T]] | list[T]) -> Expr[Intersection[S, Q], R, list[T]]:
         return IntermediateExpr(self.expr.expr.list.set_difference(_pl_expr(other)))
 
-    def set_intersection[Q: Shape](
-        self, other: ExoExpr[Q, list[T]] | list[T]
-    ) -> Expr[Intersection[S, Q], R, list[T]]:
+    def set_intersection[Q: Shape](self, other: ExoExpr[Q, list[T]] | list[T]) -> Expr[Intersection[S, Q], R, list[T]]:
         return IntermediateExpr(self.expr.expr.list.set_intersection(_pl_expr(other)))
 
-    def set_union[Q: Shape](
-        self, other: ExoExpr[Q, list[T]] | list[T]
-    ) -> Expr[Intersection[S, Q], R, list[T]]:
+    def set_union[Q: Shape](self, other: ExoExpr[Q, list[T]] | list[T]) -> Expr[Intersection[S, Q], R, list[T]]:
         return IntermediateExpr(self.expr.expr.list.set_union(_pl_expr(other)))
 
     def contains[Q: Shape](self, other: ExoExpr[Q, T] | T) -> MesoExpr[Intersection[S, Q], bool]:
@@ -1057,17 +1005,13 @@ class ListExprNamespace[S: Shape, R: Shape, T]:
     def drop_nulls(self) -> Expr[S, R, list[T]]:
         return IntermediateExpr(self.expr.expr.list.drop_nulls())
 
-    def concat[Q: Shape](
-        self, other: ExoExpr[Q, list[T]] | list[T]
-    ) -> Expr[Intersection[S, Q], R, list[T]]:
+    def concat[Q: Shape](self, other: ExoExpr[Q, list[T]] | list[T]) -> Expr[Intersection[S, Q], R, list[T]]:
         return IntermediateExpr(self.expr.expr.list.concat(_pl_expr(other)))
 
     def head[Q: Shape](self, n: int | ExoExpr[Q, int]) -> Expr[Intersection[S, Q], R, list[T]]:
         return IntermediateExpr(self.expr.expr.list.head(_pl_expr(n)))
 
-    def get[Q: Shape](
-        self, index: ExoExpr[Q, int] | int, null_on_oob: bool = False
-    ) -> Expr[S, R, T]:
+    def get[Q: Shape](self, index: ExoExpr[Q, int] | int, null_on_oob: bool = False) -> Expr[S, R, T]:
         return IntermediateExpr(self.expr.expr.list.get(_pl_expr(index), null_on_oob=null_on_oob))
 
     def join[Q: Shape](
@@ -1092,9 +1036,7 @@ class ListExprNamespace[S: Shape, R: Shape, T]:
         To transform these ages, we could do:
 
         ```python
-        five_years_from_now = families.with_columns(
-            Family.ages.eval(Element.element() + 5).to(Family.ages)
-        )
+        five_years_from_now = families.with_columns(Family.ages.eval(Element.element() + 5).to(Family.ages))
         ```
         """
         return IntermediateExpr(self.expr.expr.list.eval(expr.expr))
@@ -1147,88 +1089,58 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         @property
         def expr(self) -> pl.Expr: ...
 
-    def gt[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def gt[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return IntermediateExpr(self.expr.gt(_pl_expr(other)))
 
-    def lt[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def lt[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return IntermediateExpr(self.expr.lt(_pl_expr(other)))
 
-    def ge[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def ge[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return IntermediateExpr(self.expr.ge(_pl_expr(other)))
 
-    def le[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def le[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return IntermediateExpr(self.expr.le(_pl_expr(other)))
 
-    def eq[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def eq[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return IntermediateExpr(self.expr.eq(_pl_expr(other)))
 
-    def ne[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def ne[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return IntermediateExpr(self.expr.ne(_pl_expr(other)))
 
     @overload
-    def __gt__[SA: Shape](
-        self, other: ExoExpr[SA, _T]
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]: ...
+    def __gt__[SA: Shape](self, other: ExoExpr[SA, _T]) -> MesoExpr[Intersection[_S_contra, SA], bool]: ...
     @overload
     def __gt__(self, other: _T) -> MesoExpr[_S_contra, bool]: ...
 
-    def __gt__[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def __gt__[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return self.gt(other)
 
     @overload
-    def __lt__[SA: Shape](
-        self, other: ExoExpr[SA, _T]
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]: ...
+    def __lt__[SA: Shape](self, other: ExoExpr[SA, _T]) -> MesoExpr[Intersection[_S_contra, SA], bool]: ...
     @overload
     def __lt__(self, other: _T) -> MesoExpr[_S_contra, bool]: ...
 
-    def __lt__[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def __lt__[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return self.lt(other)
 
     @overload
-    def __ge__[SA: Shape](
-        self, other: ExoExpr[SA, _T]
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]: ...
+    def __ge__[SA: Shape](self, other: ExoExpr[SA, _T]) -> MesoExpr[Intersection[_S_contra, SA], bool]: ...
     @overload
     def __ge__(self, other: _T) -> MesoExpr[_S_contra, bool]: ...
 
-    def __ge__[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def __ge__[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return self.ge(other)
 
     @overload
-    def __le__[SA: Shape](
-        self, other: ExoExpr[SA, _T]
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]: ...
+    def __le__[SA: Shape](self, other: ExoExpr[SA, _T]) -> MesoExpr[Intersection[_S_contra, SA], bool]: ...
     @overload
     def __le__(self, other: _T) -> MesoExpr[_S_contra, bool]: ...
 
-    def __le__[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]:
+    def __le__[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> MesoExpr[Intersection[_S_contra, SA], bool]:
         return self.le(other)
 
     @overload
-    def __ne__[SA: Shape](
-        self, other: ExoExpr[SA, _T]
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]: ...
+    def __ne__[SA: Shape](self, other: ExoExpr[SA, _T]) -> MesoExpr[Intersection[_S_contra, SA], bool]: ...
     @overload
     def __ne__(self, other: _T) -> MesoExpr[_S_contra, bool]: ...
 
@@ -1238,9 +1150,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         return self.ne(other)
 
     @overload
-    def __eq__[SA: Shape](
-        self, other: ExoExpr[SA, _T]
-    ) -> MesoExpr[Intersection[_S_contra, SA], bool]: ...
+    def __eq__[SA: Shape](self, other: ExoExpr[SA, _T]) -> MesoExpr[Intersection[_S_contra, SA], bool]: ...
     @overload
     def __eq__(self, other: _T) -> MesoExpr[_S_contra, bool]: ...
 
@@ -1273,9 +1183,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         """Check if this expression is between the given lower and upper bounds"""
         return IntermediateExpr(self.expr.is_between(_pl_expr(start), _pl_expr(end), closed))
 
-    def round[N: (float, int)](
-        self: Expr[_S_contra, _R_contra, N], decimals: int = 0
-    ) -> Expr[_S_contra, _R_contra, N]:
+    def round[N: (float, int)](self: Expr[_S_contra, _R_contra, N], decimals: int = 0) -> Expr[_S_contra, _R_contra, N]:
         return IntermediateExpr(self.expr.round(decimals))
 
     def floor[N: (float, int)](
@@ -1338,9 +1246,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         return IntermediateExpr(_pl_expr(expr))
 
     @overload
-    def fill_null[SA: Shape](
-        self, fill: ExoExpr[SA, _T] | _T
-    ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
+    def fill_null[SA: Shape](self, fill: ExoExpr[SA, _T] | _T) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
     def fill_null(self, fill: _T) -> Expr[_S_contra, _R_contra, _T]: ...
     @overload
@@ -1354,9 +1260,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         strategy: Literal["forward", "backward", "min", "max", "mean", "zero", "one"] | None = None,
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]:
         """Replace nulls using a value, an expression, or a fill strategy."""
-        return IntermediateExpr(
-            self.expr.fill_null(_pl_expr(fill) if fill is not None else None, strategy)
-        )
+        return IntermediateExpr(self.expr.fill_null(_pl_expr(fill) if fill is not None else None, strategy))
 
     def backward_fill(self) -> Expr[_S_contra, _R_contra, _T]:
         """
@@ -1393,6 +1297,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         class Name:
             first = cb.dimension(str)
             last = cb.dimension(str)
+
 
         names_with_lengths = names.with_columns(
             (names.s.first.str.len_chars() + names.s.last.len_chars()).alias("length")
@@ -1471,24 +1376,16 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
     @overload
     def over[Q: Shape](
         self,
-        *exprs: ExoExpr[_S_contra, Any]
-        | ExoExpr[Q, Any]
-        | ExoExpr[Intersection[_S_contra, Q], Any],
-        order_by: Iterable[
-            ExoExpr[_S_contra, Any] | ExoExpr[Q, Any] | ExoExpr[Intersection[_S_contra, Q], Any]
-        ]
+        *exprs: ExoExpr[_S_contra, Any] | ExoExpr[Q, Any] | ExoExpr[Intersection[_S_contra, Q], Any],
+        order_by: Iterable[ExoExpr[_S_contra, Any] | ExoExpr[Q, Any] | ExoExpr[Intersection[_S_contra, Q], Any]]
         | None = None,
         mapping_strategy: Literal["group_to_rows"] = "group_to_rows",
     ) -> MesoExpr[Intersection[_S_contra, Q], _T]: ...
     @overload
     def over[Q: Shape](
         self,
-        *exprs: ExoExpr[_S_contra, Any]
-        | ExoExpr[Q, Any]
-        | ExoExpr[Intersection[_S_contra, Q], Any],
-        order_by: Iterable[
-            ExoExpr[_S_contra, Any] | ExoExpr[Q, Any] | ExoExpr[Intersection[_S_contra, Q], Any]
-        ]
+        *exprs: ExoExpr[_S_contra, Any] | ExoExpr[Q, Any] | ExoExpr[Intersection[_S_contra, Q], Any],
+        order_by: Iterable[ExoExpr[_S_contra, Any] | ExoExpr[Q, Any] | ExoExpr[Intersection[_S_contra, Q], Any]]
         | None = None,
         mapping_strategy: Literal["join"],
     ) -> MesoExpr[Intersection[_S_contra, Q], builtins.list[_T]]: ...
@@ -1508,10 +1405,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
 
         ```
         # Find accounts with a US-region account with the same username
-        accounts.filter(
-            Account.region.over(Account.username, mapping_strategy="join")
-            .list.contains("US")
-        )
+        accounts.filter(Account.region.over(Account.username, mapping_strategy="join").list.contains("US"))
         ```
         """
         return IntermediateExpr(
@@ -1572,9 +1466,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
             kwargs["default"] = None
         mapping = self._normalize_mapping(mapping)
 
-        return IntermediateExpr(
-            self.expr.replace_strict(mapping, return_dtype=to.ty.pl_ty, **kwargs).alias(to.name)
-        )
+        return IntermediateExpr(self.expr.replace_strict(mapping, return_dtype=to.ty.pl_ty, **kwargs).alias(to.name))
 
     def replace_out[U](
         self,
@@ -1600,9 +1492,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
             kwargs["default"] = None
         mapping = self._normalize_mapping(mapping)
 
-        return IntermediateExpr(
-            self.expr.replace_strict(mapping, return_dtype=from_typeable(ty).pl_ty, **kwargs)
-        )
+        return IntermediateExpr(self.expr.replace_strict(mapping, return_dtype=from_typeable(ty).pl_ty, **kwargs))
 
     def map_to[Q: Shape, U](
         self, transform: Callable[[_T], U | None], to: BoundDimension[Q, U]
@@ -1615,9 +1505,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         """
         return IntermediateExpr(self.expr.map_elements(transform, to.ty.pl_ty).alias(to.name))
 
-    def map_out[U](
-        self, transform: Callable[[_T], U | None], ty: Typeable[U]
-    ) -> MesoExpr[_S_contra, U]:
+    def map_out[U](self, transform: Callable[[_T], U | None], ty: Typeable[U]) -> MesoExpr[_S_contra, U]:
         """
         Apply a Python transformation to the values in a column. This has to be mapped straight to a
         dimension to know the polars datatype of the output. This limitation shouldn't be too
@@ -1666,9 +1554,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         return IntermediateExpr(_pl_expr(other) ^ self.expr)
 
     @overload
-    def __add__[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
+    def __add__[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
     def __add__[SA: Shape, N: float | Decimal](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, int] | int
@@ -1706,9 +1592,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         other: ExoExpr[SA, datetime.date | datetime.datetime] | datetime.date | datetime.datetime,
     ) -> MesoExpr[Intersection[_S_contra, SA], datetime.timedelta]: ...
     @overload
-    def __sub__[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
+    def __sub__[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
     def __sub__[SA: Shape, N: float | Decimal](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, int] | int
@@ -1745,9 +1629,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         return IntermediateExpr(_pl_expr(other) - self.expr)
 
     @overload
-    def __mul__[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
+    def __mul__[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
     def __mul__[SA: Shape, N: float | Decimal](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, int] | int
@@ -1763,17 +1645,13 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
     @overload
     def __rmul__(self, other: _T) -> MesoExpr[_S_contra, _T]: ...
     @overload
-    def __rmul__[N: (float, Decimal)](
-        self: Expr[_S_contra, _R_contra, N], other: int
-    ) -> MesoExpr[_S_contra, N]: ...
+    def __rmul__[N: (float, Decimal)](self: Expr[_S_contra, _R_contra, N], other: int) -> MesoExpr[_S_contra, N]: ...
 
     def __rmul__(self, other: Expr | object) -> Expr:
         return IntermediateExpr(_pl_expr(other) * self.expr)
 
     @overload
-    def __pow__[SA: Shape](
-        self, other: ExoExpr[SA, _T] | _T
-    ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
+    def __pow__[SA: Shape](self, other: ExoExpr[SA, _T] | _T) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
     def __pow__[SA: Shape, N: float | Decimal](
         self: Expr[_S_contra, _R_contra, N], other: ExoExpr[SA, int] | int
@@ -1900,32 +1778,22 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
     @overload
     def coalesce[SA: Shape](
         self,
-        *others: ExoExpr[_S_contra, _T]
-        | ExoExpr[SA, _T]
-        | ExoExpr[Intersection[_S_contra, SA], _T]
-        | _T,
+        *others: ExoExpr[_S_contra, _T] | ExoExpr[SA, _T] | ExoExpr[Intersection[_S_contra, SA], _T] | _T,
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
 
     def coalesce[SA: Shape](
         self,
-        *others: ExoExpr[_S_contra, _T]
-        | ExoExpr[SA, _T]
-        | ExoExpr[Intersection[_S_contra, SA], _T]
-        | _T,
+        *others: ExoExpr[_S_contra, _T] | ExoExpr[SA, _T] | ExoExpr[Intersection[_S_contra, SA], _T] | _T,
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]:
         return IntermediateExpr(pl.coalesce(self.expr, *(_pl_expr(e) for e in others)))
 
     def null_when[SA: Shape](
         self,
-        *conditions: ExoExpr[_S_contra, bool]
-        | ExoExpr[SA, bool]
-        | ExoExpr[Intersection[_S_contra, SA], bool],
+        *conditions: ExoExpr[_S_contra, bool] | ExoExpr[SA, bool] | ExoExpr[Intersection[_S_contra, SA], bool],
     ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]:
         return when(*conditions).otherwise(self)
 
-    def null_when_eq[Q: Shape](
-        self, expr: ExoExpr[Q, _T] | _T
-    ) -> Expr[Intersection[_S_contra, Q], _R_contra, _T]:
+    def null_when_eq[Q: Shape](self, expr: ExoExpr[Q, _T] | _T) -> Expr[Intersection[_S_contra, Q], _R_contra, _T]:
         """Replace any value equalling `expr` with null. E.g. `.null_when_eq("NOT SET")`"""
         return when(self.eq(expr)).otherwise(self)
 
@@ -2040,9 +1908,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         """The index of the minimal value"""
         return AggExpr(self.expr.arg_min())
 
-    def arg_sort(
-        self, *, descending: bool = False, nulls_last: bool = False
-    ) -> MesoExpr[_S_contra, int]:
+    def arg_sort(self, *, descending: bool = False, nulls_last: bool = False) -> MesoExpr[_S_contra, int]:
         """
         Get the indices that would sort this column. With `.gather`, this could be used to sort
         rows
@@ -2170,12 +2036,8 @@ class When(Generic[_S_contra]):
     @overload
     def then[T: Value](self, then: T) -> PartialConditional[_S_contra, Never, T]: ...
 
-    def then[SA: Shape, R: Shape, T](
-        self, then: Expr | T
-    ) -> PartialConditional[Intersection[_S_contra, SA], R, T]:
-        return PartialConditional(
-            pl.when(c.expr for c in self.conditions).then(_expr_or_lit(then).expr)
-        )
+    def then[SA: Shape, R: Shape, T](self, then: Expr | T) -> PartialConditional[Intersection[_S_contra, SA], R, T]:
+        return PartialConditional(pl.when(c.expr for c in self.conditions).then(_expr_or_lit(then).expr))
 
     @overload
     def otherwise[SA: Shape, R: Shape, T](
@@ -2187,9 +2049,7 @@ class When(Generic[_S_contra]):
     def otherwise[SA: Shape, R: Shape, T](
         self, otherwise: Expr | T
     ) -> PartialConditional[Intersection[_S_contra, SA], R, T]:
-        return PartialConditional(
-            pl.when((~all_horizontal(self.conditions)).expr).then(_expr_or_lit(otherwise).expr)
-        )
+        return PartialConditional(pl.when((~all_horizontal(self.conditions)).expr).then(_expr_or_lit(otherwise).expr))
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -2208,15 +2068,11 @@ class PartialConditional(Expr[_S_contra, _R_contra, _T]):
         return ChainedWhen(self.expr.when(c.expr for c in conditions))
 
     @overload
-    def otherwise[SA: Shape](
-        self, otherwise: ExoExpr[SA, _T]
-    ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
+    def otherwise[SA: Shape](self, otherwise: ExoExpr[SA, _T]) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]: ...
     @overload
     def otherwise(self, otherwise: _T) -> Expr[_S_contra, _R_contra, _T]: ...
 
-    def otherwise[SA: Shape](
-        self, otherwise: ExoExpr[SA, _T] | _T
-    ) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]:
+    def otherwise[SA: Shape](self, otherwise: ExoExpr[SA, _T] | _T) -> Expr[Intersection[_S_contra, SA], _R_contra, _T]:
         return IntermediateExpr(self.expr.otherwise(_pl_expr(otherwise)))
 
 
@@ -2236,9 +2092,7 @@ class ChainedWhen(Generic[_S_contra, _R_contra, _T]):
     @overload
     def then(self, then: _T) -> PartialConditional[_S_contra, _R_contra, _T]: ...
 
-    def then[SA: Shape](
-        self, then: Expr | _T
-    ) -> PartialConditional[Intersection[_S_contra, SA], _R_contra, _T]:
+    def then[SA: Shape](self, then: Expr | _T) -> PartialConditional[Intersection[_S_contra, SA], _R_contra, _T]:
         return PartialConditional(self.expr.then(_expr_or_lit(then).expr))
 
 
@@ -2251,9 +2105,7 @@ def any_horizontal[S: Shape, R: Shape](
 ) -> Expr[S, R, bool]:
     """`or` all the given conditions, i.e. when any is true"""
     return IntermediateExpr(
-        pl.any_horizontal(
-            *(map(_pl_expr, c) if isinstance(c, Iterable) else _pl_expr(c) for c in conditions)
-        )
+        pl.any_horizontal(*(map(_pl_expr, c) if isinstance(c, Iterable) else _pl_expr(c) for c in conditions))
     )
 
 
@@ -2262,9 +2114,7 @@ def all_horizontal[S: Shape, R: Shape](
 ) -> Expr[S, R, bool]:
     """`and` all the given conditions, i.e. when all is true"""
     return IntermediateExpr(
-        pl.all_horizontal(
-            *(map(_pl_expr, c) if isinstance(c, Iterable) else _pl_expr(c) for c in conditions)
-        )
+        pl.all_horizontal(*(map(_pl_expr, c) if isinstance(c, Iterable) else _pl_expr(c) for c in conditions))
     )
 
 
@@ -2276,9 +2126,7 @@ def min_horizontal[S: Shape, R: Shape, T: Orderable](
 ) -> Expr[S, R, T]:
     """Min the given exprs, i.e. take the smallest. For `pl.min`, use Expr.min"""
     return IntermediateExpr(
-        pl.min_horizontal(
-            *(map(_pl_expr, c) if isinstance(c, Iterable) else _pl_expr(c) for c in exprs)
-        )
+        pl.min_horizontal(*(map(_pl_expr, c) if isinstance(c, Iterable) else _pl_expr(c) for c in exprs))
     )
 
 
@@ -2287,9 +2135,7 @@ def max_horizontal[S: Shape, R: Shape, T: Orderable](
 ) -> Expr[S, R, T]:
     """Max the given exprs, i.e. take the largest. For `pl.max`, use Expr.max"""
     return IntermediateExpr(
-        pl.max_horizontal(
-            *(map(_pl_expr, c) if isinstance(c, Iterable) else _pl_expr(c) for c in exprs)
-        )
+        pl.max_horizontal(*(map(_pl_expr, c) if isinstance(c, Iterable) else _pl_expr(c) for c in exprs))
     )
 
 
@@ -2348,9 +2194,7 @@ def datetime_range[S: Shape](
     closed: RangeClosed = "both",
 ) -> MesoExpr[S, datetime.date]:
     """Construct a series from start inclusive to end inclusive"""
-    return IntermediateExpr(
-        pl.datetime_range(_pl_expr(start), _pl_expr(end), interval, closed=closed)
-    )
+    return IntermediateExpr(pl.datetime_range(_pl_expr(start), _pl_expr(end), interval, closed=closed))
 
 
 def date_ranges[S: Shape](
@@ -2408,7 +2252,7 @@ class Suffixed[S: Shape](Shape):
     when name conflicts are possible
     """
 
-    shape: ClassVar[type[S]]  # type: ignore
+    shape: type[S]
     suffix: ClassVar[str]
 
     @classmethod
@@ -2437,9 +2281,7 @@ class SuffixedShapeMeta[S: Shape](ShapeMeta[Suffixed[S]]):
     def dimensions(self) -> Iterable[BoundDimension[Suffixed, Any]]:
         """Iterate through the dimensions defined in the shape"""
         for dimension in self.shape.shape.shape_meta().dimensions:
-            yield dataclasses.replace(
-                dimension, name=dimension.name + self.shape.suffix, shape=self.shape
-            )
+            yield dataclasses.replace(dimension, name=dimension.name + self.shape.suffix, shape=self.shape)
 
 
 def suffix[S: Shape](shape: type[S], suffix: str | None = None) -> type[Suffixed[S]]:
@@ -2449,8 +2291,7 @@ def suffix[S: Shape](shape: type[S], suffix: str | None = None) -> type[Suffixed
     ```py
     suffixed = external_accounts.suffix(suff := cb.suffix(ExternalAccount))
     account_details = accounts.join(
-        suffixed,
-        Accounts.external_account_number.on(suff(ExternalAccounts.number))
+        suffixed, Accounts.external_account_number.on(suff(ExternalAccounts.number))
     ).transform(
         # Could not do this otherwise, as the Accounts.name and ExternalAccounts.name columns would
         # conflict and Polars wouldn't be able to tell them apart (in regular Polars you'd also have
@@ -2505,9 +2346,7 @@ class Projection(Generic[_S_contra, _P_invariant]):
     def on[Q: Shape](
         self, other: Projection[Q, _P_invariant]
     ) -> JoinOnGroup[_S_contra, Q] | JoinOnGroup[_S_contra, _S_contra]:
-        return JoinOnGroup(
-            tuple(d.on(other_d) for d, other_d in zip(self.dimensions(), other.dimensions()))
-        )
+        return JoinOnGroup(tuple(d.on(other_d) for d, other_d in zip(self.dimensions(), other.dimensions())))
 
 
 def projection[S: Shape](shape: type[S]) -> Projection[S, S]:
@@ -2517,8 +2356,7 @@ def projection[S: Shape](shape: type[S]) -> Projection[S, S]:
     ```
     accounts = cb.DataFrame(Account, ...)
     external_email = accounts.with_columns(
-        cb.projection(e := EmailDetails).struct()
-            .struct.map_rows_to(e.email + "@" + e.organization + ".com", e.email)
+        cb.projection(e := EmailDetails).struct().struct.map_rows_to(e.email + "@" + e.organization + ".com", e.email)
     )
     ```
     """
@@ -2574,17 +2412,11 @@ def duration[S: Shape](
 # These overloads are to help `ty` resolve `S`, they shouldn't be necessary and should be removed
 # once `ty` gets better at these generics that aren't specified in all arguments
 @overload
-def date[S: Shape](
-    year: ExoExpr[S, int], month: int, day: int
-) -> Expr[S, Never, datetime.date]: ...
+def date[S: Shape](year: ExoExpr[S, int], month: int, day: int) -> Expr[S, Never, datetime.date]: ...
 @overload
-def date[S: Shape](
-    year: int, month: ExoExpr[S, int], day: int
-) -> Expr[S, Never, datetime.date]: ...
+def date[S: Shape](year: int, month: ExoExpr[S, int], day: int) -> Expr[S, Never, datetime.date]: ...
 @overload
-def date[S: Shape](
-    year: int, month: int, day: ExoExpr[S, int]
-) -> Expr[S, Never, datetime.date]: ...
+def date[S: Shape](year: int, month: int, day: ExoExpr[S, int]) -> Expr[S, Never, datetime.date]: ...
 @overload
 def date[S: Shape](
     year: int | ExoExpr[S, int], month: int | ExoExpr[S, int], day: int | ExoExpr[S, int]
@@ -2616,12 +2448,7 @@ def concat_list[S: Shape, A](
     with `cb.concat_list([expr1, expr2])`
     """
     return IntermediateExpr(
-        pl.concat_list(
-            *(
-                _pl_expr(expr) if isinstance(expr, Expr) else [_pl_expr(e) for e in expr]
-                for expr in exprs
-            )
-        )
+        pl.concat_list(*(_pl_expr(expr) if isinstance(expr, Expr) else [_pl_expr(e) for e in expr] for expr in exprs))
     )
 
 

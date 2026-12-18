@@ -2,9 +2,9 @@ import datetime
 from decimal import Decimal
 from pathlib import Path
 
-import colbound as cb
-
 import polars as pl
+
+import colbound as cb
 from tests.examples.postage.store import (
     ClientRateQuery,
     CustomerRelationship,
@@ -25,10 +25,7 @@ class FileBasedPostageRateStore(PostageRateStore):
         if query.origin is not None:
             filter &= ScheduleRate.origin.is_in(query.origin)
         if query.relationship is not None:
-            filter &= (
-                ScheduleRate.relationship.is_null()
-                | ScheduleRate.relationship.is_in(query.relationship)
-            )
+            filter &= ScheduleRate.relationship.is_null() | ScheduleRate.relationship.is_in(query.relationship)
 
         return (
             cb.LazyFrame(
@@ -42,9 +39,7 @@ class FileBasedPostageRateStore(PostageRateStore):
             .collect()
         )
 
-    def negotiated_discounts(
-        self, query: ClientRateQuery
-    ) -> cb.DataFrame[NegotiatedDiscount]:
+    def negotiated_discounts(self, query: ClientRateQuery) -> cb.DataFrame[NegotiatedDiscount]:
         filter = NegotiatedDiscount.date.is_between(query.start, query.end)
         if query.destination is not None:
             filter &= NegotiatedDiscount.destination.is_in(query.destination)
@@ -53,11 +48,7 @@ class FileBasedPostageRateStore(PostageRateStore):
         if query.client is not None:
             filter &= NegotiatedDiscount.client.is_in(query.client)
 
-        return (
-            cb.LazyFrame.scan_csv(NegotiatedDiscount, FILES / "discounts.csv")
-            .filter(filter)
-            .collect()
-        )
+        return cb.LazyFrame.scan_csv(NegotiatedDiscount, FILES / "discounts.csv").filter(filter).collect()
 
 
 def test_schedule() -> None:

@@ -256,15 +256,11 @@ reveal_type(full_details)  # cb.DataFrame[Contact & PhoneAddress]
 reveal_type(full_details.s.street.is_null())  # Expr[PhoneAddress, _, bool]
 
 # We still need to ask some of our friends for their home address so we can send out RSVPs
-still_need_to_ask_for_address = full_details.filter(full_details.s.street.is_null())[
-    full_details.s.email
-]
+still_need_to_ask_for_address = full_details.filter(full_details.s.street.is_null())[full_details.s.email]
 reveal_type(still_need_to_ask_for_address)  # cb.Series[str]
 
 # Send out an email asking if they can let us know where to send the RSVPs
-send_email(
-    still_need_to_ask_for_address.to_list(), "Send me your mailing address for birthday RSVPs!"
-)
+send_email(still_need_to_ask_for_address.to_list(), "Send me your mailing address for birthday RSVPs!")
 ```
 
 More examples are available in the [test suite](https://github.com/cubelitblade/colbound/tree/main/tests).

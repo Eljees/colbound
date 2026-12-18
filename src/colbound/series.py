@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
@@ -104,9 +104,9 @@ class Series[T]:
         return Series(self.data.reverse())
 
     @overload
-    def to_list[V: EnumOf[str]](self: Iterable[EnumOf[V]]) -> list[V]: ...
+    def to_list[V: EnumOf[str]](self: Series[V]) -> list[str]: ...
     @overload
-    def to_list[V: EnumOf[int]](self: Iterable[EnumOf[V]]) -> list[V]: ...
+    def to_list[V: EnumOf[int]](self: Series[V]) -> list[int]: ...
     @overload
     def to_list(self) -> list[T]: ...
 

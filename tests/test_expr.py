@@ -2,10 +2,10 @@ import datetime
 import math
 from typing import TYPE_CHECKING, Final, Literal
 
+import polars as pl
+
 import colbound as cb
 from colbound.expr import AliasShape
-
-import polars as pl
 
 if TYPE_CHECKING:
     from ty_extensions import Intersection, static_assert
@@ -29,12 +29,8 @@ class Person(cb.Shape):
     date_of_birth = cb.dimension(datetime.date)
 
 
-def _single_col_df[S: cb.Shape, T](
-    dimension: cb.BoundDimension[S, T], *values: T | None
-) -> cb.DataFrame[S]:
-    return cb.DataFrame(
-        dimension.shape, [cb.Entry.of(dimension.set_or_null(v)) for v in values]
-    )
+def _single_col_df[S: cb.Shape, T](dimension: cb.BoundDimension[S, T], *values: T | None) -> cb.DataFrame[S]:
+    return cb.DataFrame(dimension.shape, [cb.Entry.of(dimension.set_or_null(v)) for v in values])
 
 
 _INTS: Final = _single_col_df(Int.value, 1, 5, 2, 4, 3)
@@ -49,37 +45,17 @@ def test_comparsions() -> None:
     assert _INTS.filter(Int.value.le(3)).equals(_single_col_df(Int.value, 1, 2, 3))
     assert _INTS.filter(Int.value.eq(3)).equals(_single_col_df(Int.value, 3))
 
-    assert _FLOATS.filter(Float.value.gt(math.pi)).equals(
-        _single_col_df(Float.value, 4.8, 4.0)
-    )
-    assert _FLOATS.filter(Float.value.lt(math.pi)).equals(
-        _single_col_df(Float.value, 1.2, 2.5)
-    )
-    assert _FLOATS.filter(Float.value.ge(math.pi)).equals(
-        _single_col_df(Float.value, 4.8, 4.0, math.pi)
-    )
-    assert _FLOATS.filter(Float.value.le(math.pi)).equals(
-        _single_col_df(Float.value, 1.2, 2.5, math.pi)
-    )
-    assert _FLOATS.filter(Float.value.eq(math.pi)).equals(
-        _single_col_df(Float.value, math.pi)
-    )
+    assert _FLOATS.filter(Float.value.gt(math.pi)).equals(_single_col_df(Float.value, 4.8, 4.0))
+    assert _FLOATS.filter(Float.value.lt(math.pi)).equals(_single_col_df(Float.value, 1.2, 2.5))
+    assert _FLOATS.filter(Float.value.ge(math.pi)).equals(_single_col_df(Float.value, 4.8, 4.0, math.pi))
+    assert _FLOATS.filter(Float.value.le(math.pi)).equals(_single_col_df(Float.value, 1.2, 2.5, math.pi))
+    assert _FLOATS.filter(Float.value.eq(math.pi)).equals(_single_col_df(Float.value, math.pi))
 
-    assert _STRS.filter(String.value.gt("foo")).equals(
-        _single_col_df(String.value, "spam")
-    )
-    assert _STRS.filter(String.value.lt("foo")).equals(
-        _single_col_df(String.value, "eggs", "bar")
-    )
-    assert _STRS.filter(String.value.ge("foo")).equals(
-        _single_col_df(String.value, "spam", "foo")
-    )
-    assert _STRS.filter(String.value.le("foo")).equals(
-        _single_col_df(String.value, "eggs", "foo", "bar")
-    )
-    assert _STRS.filter(String.value.eq("foo")).equals(
-        _single_col_df(String.value, "foo")
-    )
+    assert _STRS.filter(String.value.gt("foo")).equals(_single_col_df(String.value, "spam"))
+    assert _STRS.filter(String.value.lt("foo")).equals(_single_col_df(String.value, "eggs", "bar"))
+    assert _STRS.filter(String.value.ge("foo")).equals(_single_col_df(String.value, "spam", "foo"))
+    assert _STRS.filter(String.value.le("foo")).equals(_single_col_df(String.value, "eggs", "foo", "bar"))
+    assert _STRS.filter(String.value.eq("foo")).equals(_single_col_df(String.value, "foo"))
 
 
 def test_comparsions_as_operators() -> None:
@@ -99,59 +75,31 @@ def test_comparsions_as_operators() -> None:
         static_assert(is_equivalent_to(TypeOf[Int.value >= 3], cb.ExoExpr[Int, bool]))
         static_assert(is_equivalent_to(TypeOf[Int.value <= 3], cb.ExoExpr[Int, bool]))
 
-    assert _FLOATS.filter(Float.value > math.pi).equals(
-        _single_col_df(Float.value, 4.8, 4.0)
-    )
-    assert _FLOATS.filter(Float.value < math.pi).equals(
-        _single_col_df(Float.value, 1.2, 2.5)
-    )
-    assert _FLOATS.filter(Float.value >= math.pi).equals(
-        _single_col_df(Float.value, 4.8, 4.0, math.pi)
-    )
-    assert _FLOATS.filter(Float.value <= math.pi).equals(
-        _single_col_df(Float.value, 1.2, 2.5, math.pi)
-    )
-    assert _FLOATS.filter(Float.value == math.pi).equals(
-        _single_col_df(Float.value, math.pi)
-    )
+    assert _FLOATS.filter(Float.value > math.pi).equals(_single_col_df(Float.value, 4.8, 4.0))
+    assert _FLOATS.filter(Float.value < math.pi).equals(_single_col_df(Float.value, 1.2, 2.5))
+    assert _FLOATS.filter(Float.value >= math.pi).equals(_single_col_df(Float.value, 4.8, 4.0, math.pi))
+    assert _FLOATS.filter(Float.value <= math.pi).equals(_single_col_df(Float.value, 1.2, 2.5, math.pi))
+    assert _FLOATS.filter(Float.value == math.pi).equals(_single_col_df(Float.value, math.pi))
 
-    assert _STRS.filter(String.value > "foo").equals(
-        _single_col_df(String.value, "spam")
-    )
-    assert _STRS.filter(String.value < "foo").equals(
-        _single_col_df(String.value, "eggs", "bar")
-    )
-    assert _STRS.filter(String.value >= "foo").equals(
-        _single_col_df(String.value, "spam", "foo")
-    )
-    assert _STRS.filter(String.value <= "foo").equals(
-        _single_col_df(String.value, "eggs", "foo", "bar")
-    )
-    assert _STRS.filter(String.value == "foo").equals(
-        _single_col_df(String.value, "foo")
-    )
+    assert _STRS.filter(String.value > "foo").equals(_single_col_df(String.value, "spam"))
+    assert _STRS.filter(String.value < "foo").equals(_single_col_df(String.value, "eggs", "bar"))
+    assert _STRS.filter(String.value >= "foo").equals(_single_col_df(String.value, "spam", "foo"))
+    assert _STRS.filter(String.value <= "foo").equals(_single_col_df(String.value, "eggs", "foo", "bar"))
+    assert _STRS.filter(String.value == "foo").equals(_single_col_df(String.value, "foo"))
 
 
 def test_arithmetic() -> None:
-    assert _INTS.with_columns(Int.value * 2 + 5).equals(
-        _single_col_df(Int.value, 7, 15, 9, 13, 11)
-    )
+    assert _INTS.with_columns(Int.value * 2 + 5).equals(_single_col_df(Int.value, 7, 15, 9, 13, 11))
     assert _FLOATS.with_columns(Float.value**2 / 2).equals(
         _single_col_df(Float.value, 0.72, 11.52, 3.125, 8.0, math.pi**2 / 2)
     )
-    assert _STRS.with_columns(String.value + "!").equals(
-        _single_col_df(String.value, "spam!", "eggs!", "foo!", "bar!")
-    )
+    assert _STRS.with_columns(String.value + "!").equals(_single_col_df(String.value, "spam!", "eggs!", "foo!", "bar!"))
 
 
 def test_rarithmetic() -> None:
-    assert _INTS.with_columns((5 + 2 * Int.value).to(Int.value)).equals(
-        _single_col_df(Int.value, 7, 15, 9, 13, 11)
-    )
+    assert _INTS.with_columns((5 + 2 * Int.value).to(Int.value)).equals(_single_col_df(Int.value, 7, 15, 9, 13, 11))
     assert _FLOATS.with_columns((2 / 2**Float.value).to(Float.value)).equals(
-        _single_col_df(
-            Float.value, 2 / 2**1.2, 2 / 2**4.8, 2 / 2**2.5, 0.125, 2 / 2**math.pi
-        )
+        _single_col_df(Float.value, 2 / 2**1.2, 2 / 2**4.8, 2 / 2**2.5, 0.125, 2 / 2**math.pi)
     )
     assert _STRS.with_columns(("!" + String.value).to(String.value)).equals(
         _single_col_df(String.value, "!spam", "!eggs", "!foo", "!bar")
@@ -159,12 +107,8 @@ def test_rarithmetic() -> None:
 
 
 def test_abs() -> None:
-    assert _INTS.with_columns((2 - Int.value).to(Int.value).abs()).equals(
-        _single_col_df(Int.value, 1, 3, 0, 2, 1)
-    )
-    assert _INTS.with_columns(abs(2 - Int.value).to(Int.value)).equals(
-        _single_col_df(Int.value, 1, 3, 0, 2, 1)
-    )
+    assert _INTS.with_columns((2 - Int.value).to(Int.value).abs()).equals(_single_col_df(Int.value, 1, 3, 0, 2, 1))
+    assert _INTS.with_columns(abs(2 - Int.value).to(Int.value)).equals(_single_col_df(Int.value, 1, 3, 0, 2, 1))
 
 
 def test_lit() -> None:
@@ -181,15 +125,9 @@ def test_when() -> None:
     over_three_divide_by_two_otherwise_add_one = _INTS.with_columns(
         cb.when(Int.value > 3).then(Int.value / 2).otherwise(Int.value + 1)
     )
-    assert over_three_divide_by_two_otherwise_add_one.equals(
-        _single_col_df(Int.value, 2, 2, 3, 2, 4)
-    )
+    assert over_three_divide_by_two_otherwise_add_one.equals(_single_col_df(Int.value, 2, 2, 3, 2, 4))
     if TYPE_CHECKING:
-        static_assert(
-            is_equivalent_to(
-                TypeOf[over_three_divide_by_two_otherwise_add_one], cb.DataFrame[Int]
-            )
-        )
+        static_assert(is_equivalent_to(TypeOf[over_three_divide_by_two_otherwise_add_one], cb.DataFrame[Int]))
         static_assert(
             is_equivalent_to(
                 TypeOf[cb.when(Int.value > 3).then(Int.value).otherwise(-Int.value)],
@@ -197,9 +135,9 @@ def test_when() -> None:
             )
         )
     # Use a column name to make sure it doesn't pick that up
-    assert _STRS.with_columns(
-        cb.when(String.value.str.len_chars().gt(3)).then(String.value)
-    ).equals(_single_col_df(String.value, "spam", "eggs", None, None))
+    assert _STRS.with_columns(cb.when(String.value.str.len_chars().gt(3)).then(String.value)).equals(
+        _single_col_df(String.value, "spam", "eggs", None, None)
+    )
 
 
 def test_replace_unmatched_values() -> None:
@@ -212,18 +150,10 @@ def test_replace_unmatched_values() -> None:
 
 
 def test_str_functions() -> None:
-    assert _STRS.filter(_STRS.s.value.str.contains(r"a[rm]"))[
-        _STRS.s.value
-    ].to_list() == ["spam", "bar"]
-    assert _STRS.filter(_STRS.s.value.str.contains_any([r"am", r"oo"]))[
-        _STRS.s.value
-    ].to_list() == ["spam", "foo"]
-    assert _STRS.filter(_STRS.s.value.str.count_matches(r"[og]") > 1)[
-        _STRS.s.value
-    ].to_list() == ["eggs", "foo"]
-    assert _STRS.filter(_STRS.s.value.str.ends_with("oo"))[_STRS.s.value].to_list() == [
-        "foo"
-    ]
+    assert _STRS.filter(_STRS.s.value.str.contains(r"a[rm]"))[_STRS.s.value].to_list() == ["spam", "bar"]
+    assert _STRS.filter(_STRS.s.value.str.contains_any([r"am", r"oo"]))[_STRS.s.value].to_list() == ["spam", "foo"]
+    assert _STRS.filter(_STRS.s.value.str.count_matches(r"[og]") > 1)[_STRS.s.value].to_list() == ["eggs", "foo"]
+    assert _STRS.filter(_STRS.s.value.str.ends_with("oo"))[_STRS.s.value].to_list() == ["foo"]
     assert _STRS[_STRS.s.value.str.split("a")].to_list() == [
         ["sp", "m"],
         ["eggs"],
@@ -305,11 +235,7 @@ def test_date() -> None:
     )
     first_of_birth_year = cb.date(people.s.date_of_birth.dt.year(), 1, 1)
     if TYPE_CHECKING:
-        static_assert(
-            is_equivalent_to(
-                TypeOf[first_of_birth_year], cb.ExoExpr[Person, datetime.date]
-            )
-        )
+        static_assert(is_equivalent_to(TypeOf[first_of_birth_year], cb.ExoExpr[Person, datetime.date]))
     first_of_birth_year = people[first_of_birth_year].to_list()
     assert first_of_birth_year == [datetime.date(1759, 1, 1), datetime.date(1952, 1, 1)]
 
@@ -349,9 +275,10 @@ def test_date_arithmetic() -> None:
             people.s.date_of_birth.dt.day(),
         ).alias("turns_ten_on")
     )
-    assert with_turns_ten_on[
-        with_turns_ten_on.s.turns_ten_on - people.s.date_of_birth
-    ].to_list() == [datetime.timedelta(days=3653), datetime.timedelta(days=3652)]
+    assert with_turns_ten_on[with_turns_ten_on.s.turns_ten_on - people.s.date_of_birth].to_list() == [
+        datetime.timedelta(days=3653),
+        datetime.timedelta(days=3652),
+    ]
 
 
 def test_agg_arithmetic() -> None:
@@ -359,16 +286,12 @@ def test_agg_arithmetic() -> None:
     assert _FLOATS.agg(Float.value.sum() ** 2 / Float.value.sum()).equals(
         _single_col_df(Float.value, 15.641592653589793)
     )
-    assert _STRS.agg(String.value.str.join("") + "!").equals(
-        _single_col_df(String.value, "spameggsfoobar!")
-    )
+    assert _STRS.agg(String.value.str.join("") + "!").equals(_single_col_df(String.value, "spameggsfoobar!"))
 
 
 def test_sort() -> None:
     assert _INTS[_INTS.s.value.sort()].to_list() == [1, 2, 3, 4, 5]
-    assert _INTS[
-        _INTS.s.value.sort_by((_INTS.s.value - 3).abs(), _INTS.s.value > 3)
-    ].to_list() == [3, 2, 4, 1, 5]
+    assert _INTS[_INTS.s.value.sort_by((_INTS.s.value - 3).abs(), _INTS.s.value > 3)].to_list() == [3, 2, 4, 1, 5]
 
 
 def test_coalesce() -> None:

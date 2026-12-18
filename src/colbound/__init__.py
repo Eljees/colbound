@@ -7,6 +7,7 @@ A typed wrapper around Polars, that allows static type enforcement of Polars cod
 ```python
 import colbound as cb
 
+
 class Account(cb.Shape):
     name = cb.dimension(str)
     website = cb.dimension(str)

@@ -82,9 +82,7 @@ class LazyFrame(Generic[_S_co]):
         | None = None,
     ) -> None: ...
     @overload
-    def __init__(
-        self, of: type[_S_co], /, values: Iterable[tuple], *, orient: Literal["row", "col"] = ...
-    ) -> None: ...
+    def __init__(self, of: type[_S_co], /, values: Iterable[tuple], *, orient: Literal["row", "col"] = ...) -> None: ...
 
     def __init__(
         self,
@@ -102,9 +100,7 @@ class LazyFrame(Generic[_S_co]):
         if isinstance(values, pl.LazyFrame):
             df = enforce_shape(shape, values)
         else:
-            df = pl.LazyFrame(
-                _prepare_frame_data(values), schema=shape.shape_meta().schema, orient=orient
-            )
+            df = pl.LazyFrame(_prepare_frame_data(values), schema=shape.shape_meta().schema, orient=orient)
         object.__setattr__(self, "dataframe", df)
         object.__setattr__(self, "shape", shape)
 
@@ -177,9 +173,7 @@ class LazyFrame(Generic[_S_co]):
     def lazy(self) -> LazyFrame[_S_co]:
         return self
 
-    def collect(
-        self, engine: Literal["auto", "in-memory", "streaming", "gpu"] = "auto"
-    ) -> DataFrame[_S_co]:
+    def collect(self, engine: Literal["auto", "in-memory", "streaming", "gpu"] = "auto") -> DataFrame[_S_co]:
         df = self.dataframe.collect(engine=engine, background=False)
         return DataFrame(self.shape, df)
 
@@ -209,9 +203,7 @@ class LazyFrame(Generic[_S_co]):
         alias3: Alias[_S_co, C, CT],
         /,
         *columns: EndoExpr[_S_co, Any],
-    ) -> LazyFrame[
-        Intersection[_S_co, AliasShape[A, AT], AliasShape[B, BT], AliasShape[C, CT]]
-    ]: ...
+    ) -> LazyFrame[Intersection[_S_co, AliasShape[A, AT], AliasShape[B, BT], AliasShape[C, CT]]]: ...
 
     def with_columns[A: LiteralString, AT](
         self, *columns: EndoExpr[_S_co, Any] | Alias[_S_co, A, AT]
@@ -222,7 +214,7 @@ class LazyFrame(Generic[_S_co]):
         ```py
         customers.with_columns(
             customers.s.age + 1,  # Add one to their age
-            customers.s.name.fill_null(customers.s.phone)  # Use their phone number as a backup name
+            customers.s.name.fill_null(customers.s.phone),  # Use their phone number as a backup name
         )
         ```
 
@@ -235,9 +227,7 @@ class LazyFrame(Generic[_S_co]):
                 shape &= column.construct_shape(df)
         return LazyFrame(shape, df)
 
-    def transform[SNew: Shape](
-        self, shape: type[SNew], *transforms: Expr[_S_co, SNew, Any]
-    ) -> LazyFrame[SNew]:
+    def transform[SNew: Shape](self, shape: type[SNew], *transforms: Expr[_S_co, SNew, Any]) -> LazyFrame[SNew]:
         """
         Convert from one shape to another shape, using the provided expressions to map columns in
         the current shape to columns in the new shape:
@@ -266,9 +256,7 @@ class LazyFrame(Generic[_S_co]):
         Take a series of list columns and create a new row for each value in the list:
 
         ```
-        accounts.explode(
-            Account.link_name.implode().over(Account.type).list.explode_to(Account.link_name)
-        )
+        accounts.explode(Account.link_name.implode().over(Account.type).list.explode_to(Account.link_name))
         ```
 
         The above will create a new row for every linked name from any account for the same type
@@ -287,11 +275,7 @@ class LazyFrame(Generic[_S_co]):
         return LazyFrame(
             shape,
             self.dataframe.with_columns(
-                (
-                    e.expr.to_out(e.to.name).cast(list_of(e.to.ty))
-                    if isinstance(e, Explosion)
-                    else e
-                ).expr
+                (e.expr.to_out(e.to.name).cast(list_of(e.to.ty)) if isinstance(e, Explosion) else e).expr
                 for e in explosions
             ).explode(*(e.to.name for e in explosions if isinstance(e, Explosion))),
         )
@@ -305,9 +289,9 @@ class LazyFrame(Generic[_S_co]):
         aggregating = {e.expr.meta.output_name() for e in agg}
         return LazyFrame(
             self.shape,
-            self.dataframe.group_by(
-                *map(pl.col, self.dataframe.collect_schema().keys() - aggregating)
-            ).agg(*(e.expr for e in agg)),
+            self.dataframe.group_by(*map(pl.col, self.dataframe.collect_schema().keys() - aggregating)).agg(
+                *(e.expr for e in agg)
+            ),
         )
 
     def group_by[S: Shape](self: LazyFrame[S], *keys: EndoExpr[S, Any]) -> LazyGroupBy[S, S]:
@@ -342,9 +326,7 @@ class LazyFrame(Generic[_S_co]):
             ).agg(*aggregating.values()),
         )
 
-    def group_by_transform[Q: Shape](
-        self, shape: type[Q], *keys: Expr[_S_co, Q, Any]
-    ) -> LazyGroupBy[_S_co, Q]:
+    def group_by_transform[Q: Shape](self, shape: type[Q], *keys: Expr[_S_co, Q, Any]) -> LazyGroupBy[_S_co, Q]:
         """
         Determine a series of expressions to group the dataframe by, this should be followed by an
         agg to apply aggregations to the grouped frame
@@ -377,9 +359,7 @@ class LazyFrame(Generic[_S_co]):
         maintain_order: bool = False,
     ) -> LazyFrame[_S_co]:
         names = [e.name for e in exprs] if exprs else None
-        return LazyFrame(
-            self.shape, self.dataframe.unique(names, keep=keep, maintain_order=maintain_order)
-        )
+        return LazyFrame(self.shape, self.dataframe.unique(names, keep=keep, maintain_order=maintain_order))
 
     def sort(
         self,
@@ -402,9 +382,7 @@ class LazyFrame(Generic[_S_co]):
         """Reverse the dataframe order, so the first row is the last and so on"""
         return LazyFrame(self.shape, self.dataframe.reverse())
 
-    def suffix[S: Shape](
-        self: LazyFrame[S], suffixed: type[Suffixed[S]] | None = None
-    ) -> LazyFrame[Suffixed[S]]:
+    def suffix[S: Shape](self: LazyFrame[S], suffixed: type[Suffixed[S]] | None = None) -> LazyFrame[Suffixed[S]]:
         """
         Suffix the columns of the shape to distinguish them from conflicts with other shape column
         names, retyping the dataframe as `Suffixed[CurrentShape]`:
@@ -440,9 +418,7 @@ class LazyFrame(Generic[_S_co]):
         suffixed = suffixed or suffix(self.shape)
         return LazyFrame[Any](suffixed, self.dataframe.rename(suffixed.mapping_to()))
 
-    def pipe[**P, T](
-        self, function: Callable[Concatenate[Self, P], T], *args: P.args, **kwargs: P.kwargs
-    ) -> T:
+    def pipe[**P, T](self, function: Callable[Concatenate[Self, P], T], *args: P.args, **kwargs: P.kwargs) -> T:
         return function(self, *args, **kwargs)
 
     @staticmethod
@@ -475,10 +451,7 @@ class LazyFrame(Generic[_S_co]):
             headers_only = pl.scan_csv(source, infer_schema_length=0, skip_rows=skip_rows, n_rows=0)
             schema = headers_only.collect_schema()
             columns = {re.sub(r"[\W_]", "", h).lower(): h for h in schema.keys()}
-            mappings = {
-                d: columns[re.sub(r"[\W_]", "", d.name).lower()]
-                for d in shape.shape_meta().dimensions
-            }
+            mappings = {d: columns[re.sub(r"[\W_]", "", d.name).lower()] for d in shape.shape_meta().dimensions}
 
         return LazyFrame(
             shape,
@@ -652,9 +625,7 @@ class LazyFrame(Generic[_S_co]):
     def quantile(
         self,
         quantile: float | ExoExpr[_S_co, float],
-        interpolation: Literal[
-            "nearest", "higher", "lower", "midpoint", "linear", "equiprobable"
-        ] = "nearest",
+        interpolation: Literal["nearest", "higher", "lower", "midpoint", "linear", "equiprobable"] = "nearest",
     ) -> LazyFrame[_S_co]:
         """
         Take the `quantile`th (0.25, 0.75, etc.) value, using interpolation if there is no such
@@ -685,9 +656,7 @@ class LazyFrame(Generic[_S_co]):
         """Take the last row of the dataframe, the same as `.tail(1)`"""
         return LazyFrame(self.shape, self.dataframe.last())
 
-    def gather(
-        self, indices: LazySeries[int] | Sequence[int], *, null_on_oob: bool = False
-    ) -> LazyFrame[_S_co]:
+    def gather(self, indices: LazySeries[int] | Sequence[int], *, null_on_oob: bool = False) -> LazyFrame[_S_co]:
         """For each index in the provided indices, take the row at that index"""
         ix = indices.data if isinstance(indices, LazySeries) else indices
         return LazyFrame(self.shape, self.dataframe.gather(ix, null_on_oob=null_on_oob))

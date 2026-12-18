@@ -11,7 +11,6 @@ from typing import (
     Final,
     Literal,
     Protocol,
-    Self,
     TypeAlias,
     cast,
     overload,
@@ -146,17 +145,24 @@ def decimal(precision: int | None = None, scale: int = 0) -> DecimalType:
 
 @runtime_checkable
 class _EnumTypeConnection[T](Protocol):
-    def __init__(self, value: T, /) -> Self: ...
+    @property
+    def value(self) -> T: ...
 
 
 type EnumOf[T] = Intersection[Enum, _EnumTypeConnection[T]]
 
 
-def normalize_enum[T](value: T | EnumOf[T]) -> T:
+@overload
+def normalize_enum[T](value: Collection[EnumOf[T]]) -> Collection[T]: ...
+@overload
+def normalize_enum[T](value: T | EnumOf[T]) -> T: ...
+
+
+def normalize_enum(value: object) -> object:
     """Normalize input values so enums are represented by their value rather than as `object`s"""
     match value:
         case Collection() if isinstance(next(iter(value), None), Enum):
-            return [x.value for x in value]  # type: ignore
+            return [x.value for x in value]
         case Enum(value=v):
             return v
         case _:

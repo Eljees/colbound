@@ -1,15 +1,15 @@
 from collections.abc import Callable, Iterable
 from enum import Enum
-from typing import TYPE_CHECKING, Final, Literal
+from typing import TYPE_CHECKING, Final, Literal, assert_type
 
-import colbound as cb
+import polars as pl
 import pytest
-from colbound.expr import Expr
-from colbound.types import EnumOf
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-import polars as pl
+import colbound as cb
+from colbound.expr import Expr
+from colbound.types import EnumOf
 
 if TYPE_CHECKING:
     from ty_extensions import (
@@ -59,9 +59,7 @@ def test_construct_from_empty_tuple[F: _Frame](cls: F) -> None:
 @data_and_lazy
 def test_with_columns[F: _Frame](cls: F) -> None:
     frame = cls(Person, _PEOPLE)
-    assert frame.with_columns(
-        Person.age - 20, Person.name + " Adams"
-    ).collect().to_dicts() == [
+    assert frame.with_columns(Person.age - 20, Person.name + " Adams").collect().to_dicts() == [
         {"name": "Douglas Adams", "age": 22},
         {"name": "William Adams", "age": 60},
     ]
@@ -87,12 +85,8 @@ def test_transform[F: _Frame](cls: F) -> None:
 
 
 _ACCOUNTS: Final = (
-    cb.Entry.of(
-        Account.username.set("douglas"), Account.email.set("douglas@adams.net")
-    ),
-    cb.Entry.of(
-        Account.username.set("will"), Account.email.set("will@wilberforce.net")
-    ),
+    cb.Entry.of(Account.username.set("douglas"), Account.email.set("douglas@adams.net")),
+    cb.Entry.of(Account.username.set("will"), Account.email.set("will@wilberforce.net")),
 )
 
 
@@ -192,9 +186,7 @@ def test_join_lf() -> None:
             "email": "douglas@adams.net",
         }
     ]
-    assert full.sort(
-        Person.name, Account.username, nulls_last=True
-    ).collect().to_dicts() == [
+    assert full.sort(Person.name, Account.username, nulls_last=True).collect().to_dicts() == [
         {
             "name": "Douglas",
             "age": 42,
@@ -223,16 +215,14 @@ def test_transform_suffixed_self_join_transform_lf() -> None:
         people.s.name.str.to_lowercase().to(a.username),
         (people.s.name.str.to_lowercase() + "@example.net").to(a.email),
     ).suffix()
+    assert_type(generated_accounts.s.shape, type[Account])
+    assert generated_accounts.s.shape is Account
     joined = accounts.join(
         generated_accounts,
         accounts.s.username.on(generated_accounts.s(a.username)),
         how="full",
     ).with_columns(accounts.s.username.coalesce(generated_accounts.s(a.username)))
-    combined_emails = (
-        cb.concat_list((a.email, generated_accounts.s(a.email)))
-        .list.drop_nulls()
-        .list.join(",")
-    )
+    combined_emails = cb.concat_list((a.email, generated_accounts.s(a.email))).list.drop_nulls().list.join(",")
     if TYPE_CHECKING:
         static_assert(
             is_assignable_to(
@@ -277,14 +267,8 @@ class Card(cb.Shape):
 
 def test_str_enum() -> None:
     if TYPE_CHECKING:
-        static_assert(
-            is_assignable_to(cb.BoundDimension[Card, Suit], TypeOf[Card.suit])
-        )
-        static_assert(
-            is_assignable_to(
-                TypeOf[Card.suit.set], Callable[[Suit], cb.expr.Initializer[Card, Suit]]
-            )
-        )
+        static_assert(is_assignable_to(cb.BoundDimension[Card, Suit], TypeOf[Card.suit]))
+        static_assert(is_assignable_to(TypeOf[Card.suit.set], Callable[[Suit], cb.expr.Initializer[Card, Suit]]))
 
     cards = cb.DataFrame(
         Card,
@@ -299,6 +283,9 @@ def test_str_enum() -> None:
         static_assert(is_assignable_to(TypeOf[cards[Card.suit].to_list()], list[str]))
 
     assert cards[Card.suit].to_list() == ["hearts", "clubs"]
+    suits = cards.filter(Card.suit.is_in([Suit.HEARTS]))[Card.suit].to_list()
+    assert_type(suits, list[str])
+    assert suits == ["hearts"]
 
     row = next(cards.iter_rows())
     if TYPE_CHECKING:
@@ -319,9 +306,7 @@ class Player(cb.Shape):
 
 def test_int_enum() -> None:
     if TYPE_CHECKING:
-        static_assert(
-            is_assignable_to(cb.BoundDimension[Player, Result], TypeOf[Player.result])
-        )
+        static_assert(is_assignable_to(cb.BoundDimension[Player, Result], TypeOf[Player.result]))
         static_assert(
             is_assignable_to(
                 TypeOf[Player.result.set],
@@ -338,20 +323,15 @@ def test_int_enum() -> None:
     )
 
     if TYPE_CHECKING:
-        static_assert(
-            is_assignable_to(TypeOf[players[Player.result]], cb.Series[Result])
-        )
-        static_assert(
-            is_assignable_to(TypeOf[players[Player.result]], Iterable[EnumOf[int]])
-        )
-        static_assert(
-            is_assignable_to(TypeOf[players[Player.result].to_list()], list[int])
-        )
-        static_assert(
-            is_assignable_to(TypeOf[players[Player.result].first()], int | None)
-        )
+        static_assert(is_assignable_to(TypeOf[players[Player.result]], cb.Series[Result]))
+        static_assert(is_assignable_to(TypeOf[players[Player.result]], Iterable[EnumOf[int]]))
+        static_assert(is_assignable_to(TypeOf[players[Player.result].to_list()], list[int]))
+        static_assert(is_assignable_to(TypeOf[players[Player.result].first()], int | None))
 
     assert players[Player.result].to_list() == [3, 2]
+    results = players.filter(Player.result.is_in((Result.GOLD, Result.SILVER)))[Player.result].to_list()
+    assert_type(results, list[int])
+    assert results == [2]
 
     row = next(players.iter_rows())
     assert row[Player.result] == 3
@@ -371,17 +351,13 @@ def test_group_by_agg[F: _Frame](cls: F) -> None:
             Person.name.set_all(["Alice", "Bob", "Charles", "David", "Eve", "Fred"]),
         ),
     )
-    assert df.group_by(Person.age // 10).agg(Person.name.str.join(", ")).sort(
-        Person.age
-    ).collect().to_dicts() == [
+    assert df.group_by(Person.age // 10).agg(Person.name.str.join(", ")).sort(Person.age).collect().to_dicts() == [
         {"age": 2, "name": "Alice, Bob, David"},
         {"age": 3, "name": "Charles, Eve, Fred"},
     ]
-    assert df.group_by_transform(
-        PersonAgeStats, (Person.age // 10).to(PersonAgeStats.age_group)
-    ).agg(Person.name.agg().to(PersonAgeStats.names)).sort(
-        PersonAgeStats.age_group
-    ).collect().to_dicts() == [
+    assert df.group_by_transform(PersonAgeStats, (Person.age // 10).to(PersonAgeStats.age_group)).agg(
+        Person.name.agg().to(PersonAgeStats.names)
+    ).sort(PersonAgeStats.age_group).collect().to_dicts() == [
         {"age_group": 2, "names": ["Alice", "Bob", "David"]},
         {"age_group": 3, "names": ["Charles", "Eve", "Fred"]},
     ]
@@ -401,18 +377,11 @@ def test_alias() -> None:
         static_assert(
             is_assignable_to(
                 TypeOf[df2],
-                cb.LazyFrame[
-                    Intersection[
-                        Person, cb.expr.AliasShape[Literal["next_year_age"], int]
-                    ]
-                ],
+                cb.LazyFrame[Intersection[Person, cb.expr.AliasShape[Literal["next_year_age"], int]]],
             )
         )
     df3 = df.with_columns(
-        cb.when(df.s.age < 30)
-        .then(Suit.SPADES)
-        .otherwise(Suit.CLUBS)
-        .alias("assigned_suit"),
+        cb.when(df.s.age < 30).then(Suit.SPADES).otherwise(Suit.CLUBS).alias("assigned_suit"),
         df.s.name.str.head(3).alias("nickname"),
     )
     assert df3[df3.s.assigned_suit].to_list() == [
@@ -450,9 +419,7 @@ def test_join_df_nulls_equal() -> None:
     accounts = cb.DataFrame(
         Account,
         (
-            cb.Entry.of(
-                Account.username.set("douglas"), Account.email.set("douglas@adams.net")
-            ),
+            cb.Entry.of(Account.username.set("douglas"), Account.email.set("douglas@adams.net")),
             cb.Entry.of(
                 Account.username.set_or_null(None),
                 Account.email.set("will@wilberforce.net"),
@@ -460,9 +427,7 @@ def test_join_df_nulls_equal() -> None:
         ),
     )
     lowered_name: Expr[Person, Person, str] = Person.name.str.to_lowercase()
-    nulls_equal = people.join(
-        accounts, lowered_name.on(Account.username), nulls_equal=True
-    )
+    nulls_equal = people.join(accounts, lowered_name.on(Account.username), nulls_equal=True)
     assert nulls_equal.sort(Person.name).to_dicts() == [
         {
             "name": None,
@@ -477,9 +442,7 @@ def test_join_df_nulls_equal() -> None:
             "email": "douglas@adams.net",
         },
     ]
-    nulls_unequal = people.join(
-        accounts, lowered_name.on(Account.username), nulls_equal=False
-    )
+    nulls_unequal = people.join(accounts, lowered_name.on(Account.username), nulls_equal=False)
     assert nulls_unequal.sort(Person.name).to_dicts() == [
         {
             "name": "Douglas",
@@ -490,9 +453,7 @@ def test_join_df_nulls_equal() -> None:
     ]
 
 
-_person_rows = st.lists(
-    st.tuples(st.text(max_size=24), st.none() | st.integers(0, 130)), max_size=20
-)
+_person_rows = st.lists(st.tuples(st.text(max_size=24), st.none() | st.integers(0, 130)), max_size=20)
 
 
 @given(prefix=_person_rows, suffix=_person_rows)
@@ -511,9 +472,7 @@ def test_split_and_stack_preserves_rows(
     ):
         assert result.dataframe.schema == Person.shape_meta().schema
         assert list(result.iter_raw()) == rows
-        typed_rows = [
-            (row[Person.name], row.get(Person.age)) for row in result.iter_rows()
-        ]
+        typed_rows = [(row[Person.name], row.get(Person.age)) for row in result.iter_rows()]
         assert typed_rows == rows
 
 
@@ -555,12 +514,8 @@ def test_antijoin_df() -> None:
     people = cb.DataFrame(Person, _PEOPLE)
     accounts = cb.DataFrame(Account, _ACCOUNTS)
     lowered_name = Person.name.str.to_lowercase()
-    anti_people = people.join(
-        accounts, lowered_name.on(accounts.s.username), how="anti"
-    )
-    anti_accounts = accounts.join(
-        people, accounts.s.username.on(lowered_name), how="anti"
-    )
+    anti_people = people.join(accounts, lowered_name.on(accounts.s.username), how="anti")
+    anti_accounts = accounts.join(people, accounts.s.username.on(lowered_name), how="anti")
     assert anti_people.sort(Person.name).to_dicts() == [
         {"name": "William", "age": 80},
     ]
@@ -751,12 +706,8 @@ def test_join_df_with_aliases() -> None:
 def test_join_df_on_projection() -> None:
     people = cb.DataFrame(Person, _PEOPLE)
     accounts = cb.DataFrame(Account, _ACCOUNTS)
-    people = people.with_columns(
-        alias := people.s.name.str.to_lowercase().alias("matchable")
-    )
-    accounts = accounts.with_columns(
-        accounts.s.username.str.to_lowercase().alias("matchable")
-    )
+    people = people.with_columns(alias := people.s.name.str.to_lowercase().alias("matchable"))
+    accounts = accounts.with_columns(accounts.s.username.str.to_lowercase().alias("matchable"))
 
     matchable_shape = alias.construct_shape(people.dataframe)
     matchable_projection = cb.projection(matchable_shape)
@@ -841,9 +792,7 @@ def test_with_row_index[F: _Frame](cls: F) -> None:
     ]
     assert indexed[indexed.s.index].to_list() == [0, 1]
     if TYPE_CHECKING:
-        static_assert(
-            is_equivalent_to(TypeOf[indexed[indexed.s.index]], cb.Series[int])
-        )
+        static_assert(is_equivalent_to(TypeOf[indexed[indexed.s.index]], cb.Series[int]))
 
 
 @data_and_lazy
@@ -856,6 +805,4 @@ def test_with_custom_row_index[F: _Frame](cls: F) -> None:
     ]
     assert positioned[positioned.s.position].to_list() == [1, 2]
     if TYPE_CHECKING:
-        static_assert(
-            is_equivalent_to(TypeOf[positioned[positioned.s.position]], cb.Series[int])
-        )
+        static_assert(is_equivalent_to(TypeOf[positioned[positioned.s.position]], cb.Series[int]))

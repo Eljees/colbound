@@ -26,9 +26,7 @@ class ScheduleQuery:
     destination: Collection[str] | None = None
     relationship: Collection[CustomerRelationship] | None = None
 
-    def to_client_rate_query(
-        self, client: Collection[str] | None = None
-    ) -> ClientRateQuery:
+    def to_client_rate_query(self, client: Collection[str] | None = None) -> ClientRateQuery:
         return ClientRateQuery(**dataclasses.asdict(self), client=client)
 
 
@@ -84,9 +82,7 @@ def _explode_nulls_over[S: cb.Shape, E: Enum](
     )
 
     remaining_values = (
-        cb.lit(list(enum))
-        .cast_out(cb.list_of(ty))
-        .list.set_difference(expr.over(*key, mapping_strategy="join"))
+        cb.lit(list(enum)).cast_out(cb.list_of(ty)).list.set_difference(expr.over(*key, mapping_strategy="join"))
     )
 
     # If we don't have a set value for this row, check if there are any conflicts (i.e.
@@ -132,9 +128,7 @@ class PostageRateStore(ABC):
     def schedule(self, query: ScheduleQuery) -> cb.DataFrame[ScheduleRate]: ...
 
     @abstractmethod
-    def negotiated_discounts(
-        self, query: ClientRateQuery
-    ) -> cb.DataFrame[NegotiatedDiscount]: ...
+    def negotiated_discounts(self, query: ClientRateQuery) -> cb.DataFrame[NegotiatedDiscount]: ...
 
     def rates(self, query: ClientRateQuery) -> cb.DataFrame[PostageRate]:
         """
@@ -164,8 +158,7 @@ class PostageRateStore(ABC):
         )
         if query.relationship:
             schedule = schedule.filter(
-                schedule.s.relationship.is_null()
-                | schedule.s.relationship.is_in(query.relationship)
+                schedule.s.relationship.is_null() | schedule.s.relationship.is_in(query.relationship)
             )
 
         discounts = self.negotiated_discounts(query).lazy()
@@ -177,13 +170,7 @@ class PostageRateStore(ABC):
             discounts.s.destination.on(schedule.s.destination),
         ).transform(
             PostageRate,
-            (ScheduleRate.rate * (cb.lit(1) - NegotiatedDiscount.discount)).to(
-                PostageRate.rate
-            ),
+            (ScheduleRate.rate * (cb.lit(1) - NegotiatedDiscount.discount)).to(PostageRate.rate),
         )
 
-        return (
-            schedule.transform(PostageRate, PostageRate.client.null())
-            .vstack(discount_rates)
-            .collect()
-        )
+        return schedule.transform(PostageRate, PostageRate.client.null()).vstack(discount_rates).collect()

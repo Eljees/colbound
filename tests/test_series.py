@@ -1,8 +1,8 @@
-import colbound as cb
+import polars as pl
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-import polars as pl
+import colbound as cb
 
 
 class Int(cb.Shape):
@@ -43,9 +43,7 @@ def test_bound_series_expression() -> None:
 
 def test_series_into_frame() -> None:
     ints = cb.DataFrame(Int, (Int.integer.set_all([1, 2, 3]),))
-    ints_and_strs = ints.transform(
-        IntAndStr, cb.Series(pl.Series(list("abc"))).to(IntAndStr.string)
-    )
+    ints_and_strs = ints.transform(IntAndStr, cb.Series(pl.Series(list("abc"))).to(IntAndStr.string))
     assert ints_and_strs.to_dicts() == [
         {
             "integer": 1,
