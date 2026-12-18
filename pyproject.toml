@@ -36,12 +36,9 @@ check = [
     "ty>=0.0.65",
 ]
 docs = [
-    "mkdocs>=1.0",
-    "mkdocstrings[python]>=1.0",
-    "mkdocs-material>=1.0",
-    "mkdocs-nav-weight>=0.3.0",
-    "pymdown-extensions>=1.0",
-    "griffelib<2.1",  # Newer griffelib doesn't work with current mkdocs
+    "zensical>=0.1.7",
+    "mkdocstrings-python>=2.0.11",
+    "pymdown-extensions>=14.0",
 ]
 dev = [
     {include-group = "test"},

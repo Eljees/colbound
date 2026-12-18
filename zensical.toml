@@ -1,0 +1,25 @@
+[project]
+site_name = "Colbound Documentation"
+site_dir = "_docs-out"
+nav = [
+  { "Colbound" = "index.md" },
+  { "Getting Started" = "getting started.md" },
+  { "Expressions" = "expr.md" },
+  { "Frames" = "frame.md" },
+  { "Row" = "row.md" },
+  { "Series" = "series.md" },
+  { "Types" = "types.md" },
+]
+
+[project.plugins.search]
+
+[project.plugins.mkdocstrings]
+
+[project.markdown_extensions]
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}
+pymdownx.snippets.base_path = ["."]
+pymdownx.snippets.check_paths = true
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true

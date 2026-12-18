@@ -1,7 +1,3 @@
----
-weight: -1
----
-
 # Getting Started
 
 Start with [How it works](index.md#how-it-works) for a short introduction to Colbound.
