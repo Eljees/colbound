@@ -30,7 +30,9 @@ Issues = "https://github.com/cubelitblade/colbound/issues"
 
 [dependency-groups]
 test = [
-    "pytest>=9.0.0",
+    "hypothesis>=6.170.17",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
 ]
 check = [
     "ruff>=0.15.12",
@@ -57,7 +59,14 @@ source-include = ["tests/**/*.py", "tests/**/*.csv", "tests/pyproject.toml"]
 [tool.pytest.ini_options]
 addopts = "--log-level=INFO -vvv"
 testpaths = ["tests"]
-filterwarnings = "ignore"
+
+[tool.coverage.run]
+branch = true
+source = ["colbound"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
 
 [tool.ty.rules]
 unused-ignore-comment = "error"

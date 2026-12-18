@@ -6,6 +6,8 @@ import colbound as cb
 import pytest
 from colbound.expr import Expr
 from colbound.types import EnumOf
+from hypothesis import example, given
+from hypothesis import strategies as st
 
 import polars as pl
 
@@ -486,6 +488,40 @@ def test_join_df_nulls_equal() -> None:
             "email": "douglas@adams.net",
         },
     ]
+
+
+_person_rows = st.lists(
+    st.tuples(st.text(max_size=24), st.none() | st.integers(0, 130)), max_size=20
+)
+
+
+@given(prefix=_person_rows, suffix=_person_rows)
+@example(prefix=[("", None)], suffix=[])
+def test_split_and_stack_preserves_rows(
+    prefix: list[tuple[str, int | None]],
+    suffix: list[tuple[str, int | None]],
+) -> None:
+    rows = prefix + suffix
+    eager = cb.DataFrame(Person, iter(rows), orient="row")
+    lazy = cb.LazyFrame(Person, iter(rows), orient="row")
+
+    for result in (
+        eager.head(len(prefix)).vstack(eager.tail(len(suffix))),
+        lazy.head(len(prefix)).vstack(lazy.tail(len(suffix))).collect(),
+    ):
+        assert result.dataframe.schema == Person.shape_meta().schema
+        assert list(result.iter_raw()) == rows
+        typed_rows = [
+            (row[Person.name], row.get(Person.age)) for row in result.iter_rows()
+        ]
+        assert typed_rows == rows
+
+
+@data_and_lazy
+def test_concat_empty_iterator[F: _Frame](cls: F) -> None:
+    frame = cls.concat(Person, iter(())).collect()
+    assert frame.is_empty()
+    assert frame.dataframe.schema == Person.shape_meta().schema
 
 
 def test_concat_df() -> None:

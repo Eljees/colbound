@@ -36,7 +36,9 @@ jobs:
       - name: Check types and test with locked Polars
         run: |
           uv run --no-sync ty check
-          uv run --no-sync pytest
+          uv run --no-sync pytest --cov \
+            --cov-report=term-missing \
+            --cov-report=markdown-append:"$GITHUB_STEP_SUMMARY"
 
       - name: Build docs
         run: uv run --no-sync zensical build --clean --strict

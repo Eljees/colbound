@@ -1,3 +1,6 @@
 __pycache__/
 /dist/
 /_docs-out/
+/.coverage
+/.hypothesis/
+/.pytest_cache/
