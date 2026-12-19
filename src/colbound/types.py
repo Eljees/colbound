@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 @dataclasses.dataclass(frozen=True)
 class Type[T]:
-    """Pair a Python type with the Polars data type used to store its values."""
+    """A Python type paired with the Polars data type used to store its values."""
 
     ty: type[T]
     pl_ty: pl.DataType | _PlDataTypeClass
@@ -55,7 +55,7 @@ def from_typeable[T](t: Typeable[T]) -> Type[T]:
     if isinstance(t, Type):
         return cast(Type[T], t)
     if issubclass(t, Enum):
-        # ty can't see that this is `T`, only that it is `Enum`
+        # ty narrows the value to `Enum` but loses the specific type `T`.
         return cast(Type[T], enum(t))
     return Type(t, pl.DataType.from_python(t))
 
@@ -105,7 +105,7 @@ def list_of[T](ty: Typeable[T]) -> Type[list[T]]:
 
 
 class StructMapping[M: Shape](Collection[Any], Protocol):
-    """Track a struct column's shape so field access can be type checked."""
+    """A mapping that preserves the struct shape for typed field access."""
 
     @overload
     # ruff: ignore[ANN401]  # A string key carries no field type in a heterogeneous struct.
@@ -134,7 +134,7 @@ def struct_of[M: Shape](ty: type[M]) -> Type[StructMapping[M]]:
 
 
 class DecimalType(Type[Decimal]):
-    """A Colbound `Type` with specializations for handling `pl.Decimal`"""
+    """A Colbound `Type` for values stored as `pl.Decimal`."""
 
     pl_ty: pl.Decimal
 

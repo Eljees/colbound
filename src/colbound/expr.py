@@ -1,4 +1,4 @@
-"""Typed wrappers for expr and schema (shape) operations, the core of Colbound"""
+"""Typed expressions, column definitions, and shapes for Colbound frames."""
 
 from __future__ import annotations
 
@@ -66,31 +66,30 @@ type Value = (
 
 @dataclasses.dataclass(frozen=True)
 class ShapeMeta[S: Shape]:
-    """Inspect a shape without reserving names that users might choose for columns."""
+    """Schema metadata kept separate from the shape so column names remain available."""
 
     shape: type[S]
 
     @property
     def datatypes(self) -> Mapping[str, pl.DataType | type]:
-        """A mapping from dimension name to their polars data type"""
+        """A mapping from dimension names to Polars data types."""
         return {d.name: d.ty.pl_ty for d in self.dimensions}
 
     @property
     def schema(self) -> pl.Schema:
-        """Build the Polars schema used to enforce the shape at runtime."""
+        """The Polars schema used to enforce the shape at runtime."""
         return pl.Schema(self.datatypes)
 
     @property
     def dimensions(self) -> Iterable[BoundDimension[S, Any]]:
-        """Walk the columns in schema order.
+        """The dimensions of the shape in schema order.
 
         Yields:
             Each bound dimension, with local definitions taking precedence over inherited ones.
         """
-        # Anything locally overwritten should be considered seen, so not pulled from base classes
+        # Local definitions take precedence over inherited dimensions with the same name.
         seen = set(vars(self.shape).keys())
-        # Iterate through base classes, rather than use `__dict__`, to preserve definition order
-        # which must match runtime behaviour
+        # Visit base classes in declaration order to preserve the runtime schema order.
         for cls in self.shape.__bases__:
             if issubclass(cls, Shape) and cls is not Shape:
                 for dimension in cls.shape_meta().dimensions:
@@ -98,9 +97,9 @@ class ShapeMeta[S: Shape]:
                         yield dataclasses.replace(dimension, shape=self.shape)
                     seen.add(dimension.name)
 
-        # Walk the class namespace in declaration order.
+        # Local dimensions follow the inherited columns in declaration order.
         for key in vars(self.shape):
-            # Can't use `vars(...).values()` since the descriptor won't be bound, have to getattr
+            # Attribute lookup binds the descriptor to this shape.
             if isinstance(value := getattr(self.shape, key), BoundDimension):
                 yield value
 
@@ -109,7 +108,7 @@ type WithColumn[S, A: LiteralString, T] = Intersection[S, AliasShape[A, T]]
 
 
 class ShapeType(type):
-    """Metaclass defining shape-level operators"""
+    """The metaclass that implements operators on shapes."""
 
     def shape_intersection[S: Shape, Q: Shape](cls: type[S], other: type[Q]) -> Intersection[type[S], type[Q]]:
         return cls & other
@@ -125,7 +124,7 @@ class ShapeType(type):
     def __and__[S: Shape, Q: Shape](cls: type[S], other: type[Q]) -> Intersection[type[S], type[Q]]:
         if cls is other:
             return cls
-        # Switch the order if other <: cls, to avoid inconsistent MRO
+        # Put the subclass first to keep the method resolution order consistent.
         left, right = (cls, other) if not issubclass(other, cls) else (other, cls)
         return cast(
             "Intersection[type[S], type[Q]]",
@@ -134,7 +133,7 @@ class ShapeType(type):
 
 
 class Shape(metaclass=ShapeType):
-    """Declare column names and types as dimensions on a class.
+    """A frame schema whose class attributes declare column names and types.
 
     ```python
     class Account(cb.Shape):
@@ -161,7 +160,7 @@ class Shape(metaclass=ShapeType):
 
 @dataclasses.dataclass(frozen=True)
 class Dimension[T]:
-    """Declare a column on a shape and bind it when the class attribute is read.
+    """A column descriptor that binds to its shape on attribute access.
 
     Use `cb.dimension` with a Python type or a Colbound type descriptor.
     The column name defaults to the attribute name.
@@ -279,20 +278,18 @@ def _expr_or_lit[S: Shape, T](expr: Expr[S, Never, T] | T) -> Expr[S, Never, T]:
     return Expr.lit(expr)
 
 
-# An expression that is local to a shape
+# The input and output shapes are the same.
 type EndoAggExpr[S: Shape, T] = AggExpr[S, S, T]
-# An expression where the output shape is irrelevant, useful for when an expression is being
-# consumed rather than stored, i.e. in a filter
+# The caller consumes the result without specifying a destination column.
 type ExoAggExpr[S: Shape, T] = AggExpr[S, Never, T]
-# An expression which is intermediary and cannot be stored in a shape, it must be mapped to a new
-# column, e.g. using `to`, to be stored
+# Bind the intermediate result to a destination column with `to` before storing it.
 type MesoAggExpr[S: Shape, T] = AggExpr[S, Never, T]
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
 # ruff: ignore[UP046]  # Keep input shapes explicitly contravariant.
 class AggExpr(Generic[_S_contra, _R_contra, _T]):
-    """Represent a computation that reduces a group of rows to one value."""
+    """An expression that reduces a group of rows to one value."""
 
     expr: pl.Expr
 
@@ -305,8 +302,7 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
         return AggExpr(pl.when(self.expr.ne(_pl_expr(value))).then(self.expr))
 
     def to[Q: Shape](self, dimension: BoundDimension[Q, _T]) -> AggExpr[_S_contra, Q, _T]:
-        # We don't cast here in case it's an `agg`; Polars has weird casting behaviour with
-        # this and there's no way to tell Polars is this to be aggregated
+        # The aggregation context is unknown here. Bind the name without casting the result.
         return AggExpr(self.expr.alias(dimension.name))
 
     def over[Q: Shape = Shape](
@@ -329,7 +325,7 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
         """
         return IntermediateExpr(
             self.expr.over(
-                # Polars needs these key names to be unique, otherwise it raises `DuplicateError`
+                # Polars raises `DuplicateError` if two keys have the same name.
                 *(_pl_expr(e).alias(f"_key{i}") for i, e in enumerate(exprs)),
                 order_by=(_pl_expr(e) for e in order_by) if order_by else None,
                 mapping_strategy=mapping_strategy,
@@ -488,7 +484,7 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
     @overload
     def __truediv__[SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, int] | int
-    ) -> MesoAggExpr[Intersection[_S_contra, SA], float]: ...  # Ints give floats when divided
+    ) -> MesoAggExpr[Intersection[_S_contra, SA], float]: ...  # True division of integers produces a float.
 
     def __truediv__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(self.expr / _pl_expr(other))
@@ -496,7 +492,7 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
     @overload
     def __rtruediv__(
         self: AggExpr[_S_contra, _R_contra, int], other: int
-    ) -> MesoAggExpr[_S_contra, float]: ...  # Ints give floats when divided
+    ) -> MesoAggExpr[_S_contra, float]: ...  # True division of integers produces a float.
     @overload
     def __rtruediv__[N: (float, Decimal)](
         self: AggExpr[_S_contra, _R_contra, N] | AggExpr[_S_contra, _R_contra, int], other: N | int
@@ -520,7 +516,7 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
     @overload
     def __floordiv__[SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, int] | int
-    ) -> MesoAggExpr[Intersection[_S_contra, SA], float]: ...  # Ints give floats when divided
+    ) -> MesoAggExpr[Intersection[_S_contra, SA], float]: ...
 
     def __floordiv__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(self.expr // _pl_expr(other))
@@ -545,7 +541,7 @@ class AggExpr(Generic[_S_contra, _R_contra, _T]):
     @overload
     def __mod__[SA: Shape = Shape](
         self: AggExpr[_S_contra, _R_contra, int], other: ExoAggExpr[SA, int] | int
-    ) -> MesoAggExpr[Intersection[_S_contra, SA], float]: ...  # Ints give floats when divided
+    ) -> MesoAggExpr[Intersection[_S_contra, SA], float]: ...
 
     def __mod__(self, other: object) -> MesoAggExpr[Never, Any]:
         return AggExpr(self.expr % _pl_expr(other))
@@ -579,7 +575,7 @@ class _StrSplitOptions(TypedDict, total=False):
 
 @dataclasses.dataclass(frozen=True)
 class StrExprNamespace[S: Shape, R: Shape, T]:
-    """Namespace for string functions, similar to `pl.Expr.str`"""
+    """String operations corresponding to `pl.Expr.str`."""
 
     expr: Expr[S, R, T]
 
@@ -1012,7 +1008,7 @@ class StrExprNamespace[S: Shape, R: Shape, T]:
 
 @dataclasses.dataclass(frozen=True)
 class DtExprNamespace[S: Shape, R: Shape, T]:
-    """Namespace for date and datetime functions, similar to `pl.Expr.dt`"""
+    """Temporal operations corresponding to `pl.Expr.dt`."""
 
     expr: Expr[S, R, T]
 
@@ -1132,7 +1128,7 @@ class DtExprNamespace[S: Shape, R: Shape, T]:
 
 @dataclasses.dataclass(frozen=True)
 class ListExprNamespace[S: Shape, R: Shape, T]:
-    """Namespace for list functions, similar to `pl.Expr.list`"""
+    """List operations corresponding to `pl.Expr.list`."""
 
     expr: Expr[S, R, list[T]]
 
@@ -1207,17 +1203,8 @@ class ListExprNamespace[S: Shape, R: Shape, T]:
     def eval[U](self, expr: ExoExpr[Element[T], U]) -> MesoExpr[S, list[U]]:
         """Evaluate an expression for each element of every list.
 
-        Imagine we had the ages for various family members, and we wanted to know the age in 5
-        years time:
-
-        +---------+-----------+
-        | surname |   ages    |
-        +---------+-----------+
-        | Baggins | [111, 33] |
-        | Gamgee  | [38]      |
-        +---------+-----------+
-
-        Compute the ages five years from now with `cb.element()`.
+        For a column of ages, use `cb.element()` to add five years to each age.
+        The lists `[111, 33]` and `[38]` become `[116, 38]` and `[43]`.
 
         ```python
         five_years_from_now = families.with_columns(Family.ages.list.eval(cb.element() + 5).to(Family.ages))
@@ -1231,7 +1218,7 @@ class ListExprNamespace[S: Shape, R: Shape, T]:
 
 @dataclasses.dataclass(frozen=True)
 class StructExprNamespace[S: Shape, R: Shape, M: Shape]:
-    """Namespace for struct functions"""
+    """Field access and row operations for struct expressions."""
 
     expr: Expr[S, R, StructMapping[M]]
 
@@ -1255,7 +1242,7 @@ class StructExprNamespace[S: Shape, R: Shape, M: Shape]:
 @dataclasses.dataclass(frozen=True)
 # ruff: ignore[UP046]  # Keep input shapes explicitly contravariant.
 class Explosion(Generic[_S_contra, _R_contra, _T]):
-    """An expression that can "explode" a frame to a new row for each output value"""
+    """A list expression that expands a frame into one row per element."""
 
     expr: ExoExpr[_S_contra, list[_T]]
     to: BoundDimension[_R_contra, _T]
@@ -1267,7 +1254,7 @@ class _ReplaceKwargs(TypedDict, total=False):
 
 # ruff: ignore[UP046]  # Keep input shapes explicitly contravariant.
 class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
-    """Describe a typed operation on one or more columns."""
+    """A typed operation on one or more columns."""
 
     # Subclasses expose either frozen dataclass fields or computed properties.
     # A runtime property here would prevent the dataclasses from setting the field.
@@ -1893,7 +1880,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
     @overload
     def __truediv__[SA: Shape = Shape](
         self: Expr[_S_contra, _R_contra, int], other: ExoExpr[SA, int] | int
-    ) -> MesoExpr[Intersection[_S_contra, SA], float]: ...  # Ints give floats when divided
+    ) -> MesoExpr[Intersection[_S_contra, SA], float]: ...  # True division of integers produces a float.
 
     def __truediv__(self, other: object) -> MesoExpr[Never, Any]:
         return IntermediateExpr(self.expr / _pl_expr(other))
@@ -1902,7 +1889,7 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
     @overload
     def __rtruediv__(
         self: Expr[_S_contra, _R_contra, int], other: int
-    ) -> MesoExpr[_S_contra, float]: ...  # Ints give floats when divided
+    ) -> MesoExpr[_S_contra, float]: ...  # True division of integers produces a float.
     @overload
     def __rtruediv__[N: (float, Decimal)](
         self: Expr[_S_contra, _R_contra, N] | Expr[_S_contra, _R_contra, int], other: N | int
@@ -2191,29 +2178,27 @@ class Expr(ABC, Generic[_S_contra, _R_contra, _T]):
         return IntermediateExpr(self.expr.arg_unique())
 
 
-# An expression that is local to a shape
+# The input and output shapes are the same.
 # ruff: ignore[UP040]  # Keep the specialized Expr visible to runtime introspection.
 EndoExpr: TypeAlias = Expr[_S_contra, _S_contra, _T]
-# An expression where the output shape is irrelevant, useful for when an expression is being
-# consumed rather than stored, i.e. in a filter
+# A filter consumes the result without specifying a destination column.
 # ruff: ignore[UP040]  # Keep the specialized Expr visible to runtime introspection.
 ExoExpr: TypeAlias = Expr[_S_contra, Never, _T]
-# An expression which is intermediary and cannot be stored in a shape, it must be mapped to a new
-# column, e.g. using `to`, to be stored
+# Bind the intermediate result to a destination column with `to` before storing it.
 # ruff: ignore[UP040]  # Keep the specialized Expr visible to runtime introspection.
 MesoExpr: TypeAlias = Expr[_S_contra, Never, _T]
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class IntermediateExpr[S: Shape, R: Shape, T](Expr[S, R, T]):
-    """Store the Polars expression produced by a transformation."""
+    """The Polars expression produced by a transformation."""
 
     expr: pl.Expr = dataclasses.field()
 
 
 @dataclasses.dataclass(frozen=True, eq=False, unsafe_hash=True)
 class BoundDimension(Expr[_S_contra, _S_contra, _T]):
-    """Associate a column name and value type with its owning shape."""
+    """A named column bound to its owning shape."""
 
     shape: type[_S_contra]
     ty: Type[_T]
@@ -2250,14 +2235,14 @@ class BoundDimension(Expr[_S_contra, _S_contra, _T]):
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class BoundSeries[S: Shape, T](Expr[Shape, S, T]):
-    """A series bound to a name that can be inserted into shape `S`"""
+    """A named series that can be added to a frame with shape `S`."""
 
     expr: pl.Expr
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class Initializer(Expr[Shape, _S_contra, _T]):
-    """Pair a dimension with a compatible value for `Entry.of`."""
+    """A dimension and its value for use with `Entry.of`."""
 
     dimension: BoundDimension[_S_contra, _T]
     value: _T | None
@@ -2270,7 +2255,7 @@ class Initializer(Expr[Shape, _S_contra, _T]):
 @dataclasses.dataclass(frozen=True)
 # ruff: ignore[UP046]  # Keep input shapes explicitly contravariant.
 class ColumnInitializer(Generic[_S_contra, _T]):
-    """Used in dataframe constructors to initialize a dataframe column-wise"""
+    """The values for one column of a new frame."""
 
     dimension: BoundDimension[_S_contra, _T]
     value: list[_T | None]
@@ -2279,7 +2264,7 @@ class ColumnInitializer(Generic[_S_contra, _T]):
 @dataclasses.dataclass(frozen=True)
 # ruff: ignore[UP046]  # Keep input shapes explicitly contravariant.
 class When(Generic[_S_contra]):
-    """Start a conditional expression with `cb.when` and supply the first branch with `then`.
+    """The condition for the first branch of a `cb.when` expression.
 
     ```
     cb.when(some_condition).then(if_true).otherwise(if_false)
@@ -2315,7 +2300,7 @@ class When(Generic[_S_contra]):
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class PartialConditional(Expr[_S_contra, _R_contra, _T]):
-    """Represent a conditional branch whose fallback is null until `otherwise` is called."""
+    """A conditional expression with a null fallback until `otherwise` supplies a value."""
 
     expr: polars.expr.whenthen.Then | polars.expr.whenthen.ChainedThen
 
@@ -2336,7 +2321,7 @@ class PartialConditional(Expr[_S_contra, _R_contra, _T]):
 @dataclasses.dataclass(frozen=True)
 # ruff: ignore[UP046]  # Keep input shapes explicitly contravariant.
 class ChainedWhen(Generic[_S_contra, _R_contra, _T]):
-    """Add a condition to an existing chain of branches."""
+    """An additional condition in a chain of branches."""
 
     expr: polars.expr.whenthen.ChainedWhen
 
@@ -2516,7 +2501,7 @@ NoShape: TypeAlias = Never
 
 
 class Element[T](Shape):
-    """Represent the current list element in a `list.eval` expression."""
+    """The current list element in a `list.eval` expression."""
 
     @classmethod
     def element(cls) -> EndoExpr[Element[T], T]:
@@ -2524,12 +2509,12 @@ class Element[T](Shape):
 
 
 def element[T]() -> EndoExpr[Element[T], T]:
-    # Define this separately so type inference for cb.element isn't assumed to be `Any`
+    # A separate definition keeps ty from inferring `Any` for `cb.element()`.
     return Element[T].element()
 
 
 class Suffixed[S: Shape](Shape):
-    """Distinguish columns with the same name by appending a suffix.
+    """A shape that distinguishes columns with the same name by appending a suffix.
 
     Call the suffixed shape with a dimension from the original shape.
 
@@ -2563,13 +2548,13 @@ class Suffixed[S: Shape](Shape):
 
 @dataclasses.dataclass(frozen=True)
 class SuffixedShapeMeta[S: Suffixed[Any]](ShapeMeta[S]):
-    """Similar to `ShapeMeta`, but handle renaming the dimensions with the suffix"""
+    """Schema metadata for a shape with suffixed dimension names."""
 
     shape: type[S]
 
     @property
     def dimensions(self) -> Iterable[BoundDimension[S, Any]]:
-        """Walk the renamed columns in schema order.
+        """The renamed dimensions in schema order.
 
         Yields:
             Each dimension bound to the suffixed shape with its new column name.
@@ -2621,7 +2606,7 @@ _P_invariant = TypeVar("_P_invariant", bound="Shape")
 @dataclasses.dataclass(frozen=True)
 # ruff: ignore[UP046]  # Keep the input contravariant and projected shape invariant.
 class Projection(Generic[_S_contra, _P_invariant]):
-    """Select a narrower shape to build a struct or a group of join keys."""
+    """A subset of a shape used to build a struct or a group of join keys."""
 
     shape: type[_P_invariant]
 
@@ -2629,8 +2614,7 @@ class Projection(Generic[_S_contra, _P_invariant]):
         return IntermediateExpr(pl.struct(self.shape.shape_meta().datatypes.keys()))
 
     def dimensions(self) -> Iterator[BoundDimension[_S_contra, Any]]:
-        # We know this cast is safe as the way to construct a projection with cb.projection means
-        # that `_S_contra` must be a subtype of `_P_invariant`
+        # `cb.projection` requires the input shape to be a subtype of the projected shape.
         return cast(Iterator[BoundDimension[_S_contra, Any]], self.shape.shape_meta().dimensions)
 
     def on[Q: Shape](
@@ -2710,8 +2694,7 @@ def duration[S: Shape](
     )
 
 
-# These overloads are to help `ty` resolve `S`, they shouldn't be necessary and should be removed
-# once `ty` gets better at these generics that aren't specified in all arguments
+# These overloads let ty infer `S` when only one date component is an expression.
 @overload
 def date[S: Shape](year: ExoExpr[S, int], month: int, day: int) -> Expr[S, Never, datetime.date]: ...
 @overload
@@ -2761,8 +2744,8 @@ def struct[S: Shape, M: Shape](*exprs: Expr[S, M, Any]) -> MesoExpr[S, StructMap
     cb.struct(Account.name.to(Login.account), cb.lit(0).to(Login.attempts))
     ```
 
-    The above will create an expression that can be put into a column for
-    `cb.dimension(cb.struct_of(Login))`, or mapped with `.struct.map_rows_to(..., to)
+    Store the result in a column declared with `cb.dimension(cb.struct_of(Login))` or use
+    `.struct.map_rows_to(transform, to)` to map each row to a destination column.
 
     Returns:
         A struct expression with fields described by the output shape.
@@ -2774,7 +2757,7 @@ def struct[S: Shape, M: Shape](*exprs: Expr[S, M, Any]) -> MesoExpr[S, StructMap
 @dataclasses.dataclass
 # ruff: ignore[UP046]  # Keep input shapes explicitly contravariant.
 class JoinOn(Generic[_S_contra, _R_contra, _T]):
-    """Represents a requirement for `left` and `right` to be equal for two rows to join"""
+    """A join condition that requires the left and right keys to match."""
 
     left: ExoExpr[_S_contra, _T]
     right: ExoExpr[_R_contra, _T]
@@ -2784,6 +2767,6 @@ class JoinOn(Generic[_S_contra, _R_contra, _T]):
 @dataclasses.dataclass
 # ruff: ignore[UP046]  # Keep input shapes explicitly contravariant.
 class JoinOnGroup(Generic[_S_contra, _R_contra]):
-    """Require equality across multiple pairs of join keys."""
+    """A join condition that requires every pair of keys to match."""
 
     join_ons: Collection[JoinOn[_S_contra, _R_contra, Any]]

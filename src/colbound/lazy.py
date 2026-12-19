@@ -66,7 +66,7 @@ _S_co = TypeVar("_S_co", bound=Shape, covariant=True)
 @dataclasses.dataclass(init=False, eq=False, frozen=True)
 # ruff: ignore[UP046]  # Declare shape covariance explicitly for frames with more columns.
 class LazyFrame(Generic[_S_co]):
-    """Shape-bound dataframe whose operations are type checked"""
+    """A lazy Polars frame with a statically checked schema."""
 
     shape: type[_S_co]
     dataframe: pl.LazyFrame
@@ -100,14 +100,13 @@ class LazyFrame(Generic[_S_co]):
 
     @property
     def s(self) -> _S_co:
-        """Access the columns of this frame through its shape.
+        """The shape of this frame, with an attribute for each column.
 
         ```
         purchases.filter(purchases.s.price > 10) == purchases.filter(Purchase.price > 10)
         ```
 
-        This is particularly useful when the shape has been constructed implicitly rather than is
-        explicitly defined:
+        Use `.s` to access columns when a join or a suffix operation creates the shape implicitly.
 
         ```
         info = purchases.join(customers, Purchase.customer.on(Customer.name))
@@ -117,10 +116,8 @@ class LazyFrame(Generic[_S_co]):
         suffixed.filter(suffixed.s(Customer.name) == "Samwise")  # `.s` is `Suffixed[Customer]`
         ```
         """
-        # As `Shape`s only have class-level operations, pretending this is an instance is equivalent
-        # enough for direct usage of attributes (dimensions and `shape_meta`). To see the shape as a
-        # shape-type, use `.shape`. This works around ty's limitation of resolving `Unknown` for
-        # `type[S & Q]` (ty's fine with `type[S] & type[Q]`), by lowering to the instance level
+        # ty can resolve attributes on `S & Q` even when `type[S & Q]` gives `Unknown`.
+        # Dimensions and `shape_meta` support class access, so no shape instance is needed.
         return cast(_S_co, self.shape)
 
     def __getitem__[T](self, s: ExoExpr[_S_co, T]) -> LazySeries[T]:
@@ -234,7 +231,7 @@ class LazyFrame(Generic[_S_co]):
         )
         ```
 
-        To project the result onto a different shape, use [`transform`][colbound.lazy.LazyFrame.transform] instead
+        Use [`transform`][colbound.lazy.LazyFrame.transform] to project the result onto a different shape.
 
         Returns:
             A frame whose shape includes the new aliases and retains the original columns.
@@ -261,13 +258,11 @@ class LazyFrame(Generic[_S_co]):
         customers.with_columns(customers.s.name.str.strip_chars(), customers.s.age + 1)
         ```
 
-        - Any columns with the same name in both the current and new shapes without an expression
-          mapping to them will be preserved
-        - Any columns in the new shape not in the original shape, and not mapped to, will throw a
-          runtime error
-        - Any columns in the current shape not in the new shape will be dropped
+        - Columns shared by both shapes retain their values unless an expression replaces them.
+        - Each new column requires an expression. A missing column raises an error at runtime.
+        - The result omits columns absent from the destination shape.
 
-        See [with_columns][colbound.lazy.LazyFrame.with_columns] when not changing between shapes
+        Use [`with_columns`][colbound.lazy.LazyFrame.with_columns] to update columns in the current shape.
 
         Returns:
             A frame containing the output shape's columns in declaration order.
@@ -281,7 +276,7 @@ class LazyFrame(Generic[_S_co]):
         accounts.explode(Account.link_name.implode().over(Account.type).list.explode_to(Account.link_name))
         ```
 
-        The above will create a new row for every linked name from any account for the same type
+        For each account, the result includes one row for every linked name in the same account group.
 
         Returns:
             A frame containing one row per element with the other columns repeated.
@@ -372,8 +367,8 @@ class LazyFrame(Generic[_S_co]):
         return LazyFrame(shape)
 
     def vstack(self, *frames: Self) -> LazyFrame[_S_co]:
-        # We know these share the same shape, but we don't know the order of the columns matches.
-        # We select the columns to reorder them to match in the vstack
+        # Frames with the same shape can have different column orders.
+        # Align the columns before stacking.
         columns = self.dataframe.collect_schema().names()
         return LazyFrame(
             self.shape,
@@ -477,8 +472,7 @@ class LazyFrame(Generic[_S_co]):
                 ),
             )
         if mappings is None:
-            # The default is to match up the columns from the file with the dimensions from the
-            # shape alphanumerically case-insenstively
+            # Match headers and dimension names using only lowercase letters and digits.
             headers_only = pl.scan_csv(source, infer_schema_length=0, skip_rows=skip_rows, n_rows=0)
             schema = headers_only.collect_schema()
             columns = {re.sub(r"[\W_]", "", h).lower(): h for h in schema}
@@ -570,8 +564,8 @@ class LazyFrame(Generic[_S_co]):
         )  # resultant frame of type Customer & Purchase
         ```
 
-        If there are conflicting columns, Polars will not be able to distinguish the results.
-        Explicitly distinguish two shapes with `df.suffix()`, particularly important for self-joins:
+        Use `suffix()` to distinguish columns that share a name. For example, a self-join can find
+        customers who share a name but have different phone numbers.
 
         ```py
         other_customers = customers.suffix()
@@ -581,7 +575,7 @@ class LazyFrame(Generic[_S_co]):
         ).filter(customers.s.phone != other_customers.s(Customer.phone))
         ```
 
-        [see `LazyFrame.suffix`][colbound.lazy.LazyFrame.suffix]
+        See [`LazyFrame.suffix`][colbound.lazy.LazyFrame.suffix] for details.
 
         <a id="colbound.lazy.LazyFrame.join--parameters"></a>
 
@@ -604,16 +598,13 @@ class LazyFrame(Generic[_S_co]):
                 **options,
             )
             if how in get_args(JoinAgainstType):
-                # "anti" and "semi" joins just return the left shape, so do not need to be filled in
-                # nor any intersection constructed
+                # Semi and anti joins retain only the left columns and their shape.
                 return LazyFrame[_S_co](self.shape, joined)
 
             already_populated = frozenset(joined.collect_schema().keys())
             fill_in, fill_from = ("left", "right") if how == "right" else ("right", "left")
             joined = joined.with_columns(
-                # Polars will drop right columns with different names if they're simple matchups
-                # Restore the right column names so the full self.shape & right.shape shape is
-                # generated
+                # Restore keys that Polars coalesced so both shapes expose their original column names.
                 getattr(e, fill_from).expr.alias(r.name)
                 for e in on
                 if isinstance(e, JoinOn)

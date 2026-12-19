@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 @dataclasses.dataclass(frozen=True)
 class Series[T]:
-    """Represents the values of a column, all of which have type `T`"""
+    """A column of values of type `T`."""
 
     data: pl.Series
 
@@ -138,13 +138,13 @@ class Series[T]:
         return len(self.data)
 
     def any(self) -> bool:
-        """Return whether any of the values in the column are `True`"""
+        """Return whether any value in the column is `True`."""
         return self.data.any()
 
 
 @dataclasses.dataclass(frozen=True)
 class LazySeries[T]:
-    """Represent a single column whose values will be computed on collection."""
+    """A column whose values are computed on collection."""
 
     data: pl.LazyFrame
 
@@ -240,7 +240,7 @@ class LazySeries[T]:
         return _collect(self.data.limit(1)).is_empty()
 
     def any(self) -> bool:
-        """Return whether any of the values in the column are `True`"""
+        """Return whether any value in the column is `True`."""
         return not _collect(self.data.filter(pl.col("series")).limit(1)).is_empty()
 
     def collect(self) -> Series[T]:

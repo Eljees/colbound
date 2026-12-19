@@ -16,17 +16,16 @@ def _filter_nones(mapping: Mapping[str, Any]) -> Mapping[str, Any]:
 
 @dataclasses.dataclass(frozen=True)
 class Row[S: Shape](Mapping[str, Any]):
-    """Read typed values from a single row using the dimensions of its shape.
+    """A row with typed access to values through the dimensions of its shape.
 
-    Unlike full `Entry`s, `Row`s can be built from a `DataFrame` with `iter_rows()` since they don't
-    require a reified shape; in essence `Row`s come from `DataFrame`s, whereas `Entry`s can be put
-    into `DataFrames`
+    `DataFrame.iter_rows()` yields rows without storing the shape on each one. To construct a frame
+    from rows, use `Entry` to carry the shape at runtime.
     """
 
     mapping: Mapping[str, Any]
 
     def __post_init__(self) -> None:
-        """Ensure only present columns are set in the mapping"""
+        """Omit columns with null values from the row mapping."""
         if None in self.mapping.values():
             object.__setattr__(self, "mapping", {k: v for k, v in self.mapping.items() if v is not None})
 
@@ -122,9 +121,8 @@ class Row[S: Shape](Mapping[str, Any]):
 
 @dataclasses.dataclass(frozen=True)
 class Entry[S: Shape](Row[S]):
-    """Pair a row with the shape used to construct a frame."""
+    """A row that carries the shape needed to construct a frame."""
 
-    # Entries are rows that reify their shape, so dataframes built from them can know their schema
     shape: type[S]
 
     @staticmethod
@@ -168,8 +166,6 @@ class Entry[S: Shape](Row[S]):
             Account.code.set(account_code),  # ensures `account_code: int`
         )
         ```
-
-        This allows some columns to be left unset
 
         Returns:
             An entry containing the supplied values.

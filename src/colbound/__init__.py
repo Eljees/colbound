@@ -1,4 +1,4 @@
-"""Check Polars column names and value types statically with Colbound.
+"""Static type checking for Polars DataFrames and expressions.
 
 ```python
 import colbound as cb
@@ -37,9 +37,8 @@ emails = contacts[Contact.email].to_list()
 reveal_type(emails)  # list[str], Contact.known_since would reveal to `list[int]`
 ```
 
-As much of the above is statically enforced as is possible, giving much greater guarantees for
-dataframe code. Where static enforcement is not possible, dynamic enforcement is used to ensure
-the static types are always correct
+The type checker verifies that each expression uses columns from the input shape and produces a value
+compatible with its destination. Colbound also checks the schema when wrapping an existing Polars DataFrame.
 """
 
 from . import expr, frame, types
