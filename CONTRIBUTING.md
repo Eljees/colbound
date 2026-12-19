@@ -59,7 +59,7 @@ line breaks in code blocks. After running `uv run --no-sync rumdl fmt .`, review
 
 The documentation home page includes the `intro` and `guide` sections of the [README](README.md).
 Keep the snippet markers in place when editing those sections. If you rename a heading, check the anchors in
-[the home page](docs/index.md) and the links in [Getting Started](docs/getting%20started.md).
+[the home page](docs/index.md) and the links in [Getting Started](docs/getting-started.md).
 
 ## Resolve diagnostics
 

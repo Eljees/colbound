@@ -2,30 +2,33 @@
 
 <!-- --8<-- [start:intro] -->
 
-Colbound adds static type checking to Polars DataFrames and expressions.
-It is an independently maintained fork of [Typol](https://github.com/pdtpartners/typol).
-Start with [how it works](#how-it-works) or jump to the [full example](#full-example).
+Colbound adds static type checking to [Polars](https://github.com/pola-rs/polars/) DataFrames and expressions.
+Declare the columns you expect in a Python class. Your editor can then suggest column names, and
+[ty](https://github.com/astral-sh/ty) can flag mistakes such as filtering on a text column or assigning a
+string to an integer column. Polars runs the query.
 
-* Built around [Polars](https://github.com/pola-rs/polars/) – a thin layer to keep it simple and unsurprising; Polars
-  docs will mostly apply outside of core type concepts
-* Statically typed dataframes:
-  * Build confidence before running code: points out errors before they happen
-  * Allows tooling to guide you: language servers know what columns are available and what their types are, so what
-    operations can happen
-  * Keeping structure also makes it easier to dive into long-untouched code, and can enforce consistency across systems
-  * *[See full reasoning in our FAQs](#faqs)*
-* [Ty](https://github.com/astral-sh/ty) type checking — built to take advantage of the latest features like
-  intersection types
+Colbound is an independently maintained fork of [Typol](https://github.com/pdtpartners/typol).
+It requires Python 3.15 or newer and Polars 2.x (`>=2.0.0,<3`).
+
+To try it from a source checkout, save the [full example](#full-example) as `example.py` in the repository
+root and run these commands with uv.
+
+```sh
+uv sync --locked
+uv run ty check example.py
+uv run python example.py
+```
+
+Start with [How it works](#how-it-works) to build a typed query step by step, or see the [FAQs](#faqs)
+for guidance on when to use Colbound.
 
 ## Migrating from Typol 0.0.10
 
-Colbound requires Python 3.15 or newer and Polars 2.x (`>=2.0.0,<3`).
-
-* Import the package with `import colbound as cb`.
-* Use `how="full"` for full joins. The old `how="outer"` spelling is no longer supported.
-* Pass `frame.dataframe` to consumers that accept a Polars DataFrame. Colbound no longer implements
-  the deprecated `__dataframe__` interchange protocol.
-* When reading CSV files directly with Polars, parse date columns before wrapping the frame.
+- Import the package with `import colbound as cb`.
+- Use `how="full"` for full joins. The old `how="outer"` spelling is no longer supported.
+- Pass `frame.dataframe` to code that expects a Polars DataFrame. Colbound no longer implements the
+  `__dataframe__` interchange protocol.
+- When reading CSV files directly with Polars, parse date columns before wrapping the frame.
   For example, use `pl.scan_csv(path, schema_overrides={"start": pl.Date})` for an ISO date column.
 
 <!-- --8<-- [end:intro] -->
@@ -34,44 +37,49 @@ Colbound requires Python 3.15 or newer and Polars 2.x (`>=2.0.0,<3`).
 
 <!-- --8<-- [start:guide] -->
 
-Define your `Shape`s with the same goal as when you'd define a `Schema` in Polars. Let's say you have a dataframe that
-has 4 columns:
+Suppose you have account records and want to build a contact list. Each account has a numeric ID,
+a username, and an email domain. A *shape* describes the columns in a frame. Each *dimension* gives
+one column a name and a Python value type.
 
 ```python
-import datetime
+from typing import assert_type
 
 import colbound as cb
 
 
 class Account(cb.Shape):
-    name = cb.dimension(str)
-    website = cb.dimension(str)
-    account_age = cb.dimension(datetime.timedelta)
     uid = cb.dimension(int)
+    name = cb.dimension(str)
+    domain = cb.dimension(str)
 
 
-accounts = cb.DataFrame(Account, [...])  # type: cb.DataFrame[Account]
+accounts = cb.DataFrame(
+    Account,
+    (
+        Account.uid.set_all([1, 2]),
+        Account.name.set_all(["Ada", "Lin"]),
+        Account.domain.set_all(["example.org", "example.com"]),
+    ),
+)
 ```
 
-You can write well-typed expressions to operate on this data:
+### Build an expression
+
+Use `accounts.s.name` or `Account.name` to refer to the name column. The expression below describes
+how to compute an email address for each account. It reads from `Account`, targets the name column
+by default, and produces strings.
 
 ```python
-email_address = accounts.s.name.str.to_lowercase() + "@" + accounts.s.website  # type: Expr[Account, Account, str]
+email = accounts.s.name.str.to_lowercase() + "@" + accounts.s.domain
 ```
 
-The above says it's an expression that requires an `Account` dataframe, can write to an `Account` dataframe, and results
-in a `str` value. If you make a type error it'll tell you:
+Try replacing `accounts.s.name.str.to_lowercase()` with `accounts.s.uid` in a copy of the expression.
+Running ty will flag the attempt to add an integer and a string.
 
-```python
-# Unsupported `+` operation ty(unsupported-operator)
-# example.py(_, 17): Has type `BoundDimension[Account, int]`
-# example.py(_, 42): Has type `Literal["@"]`
-email_address = accounts.s.uid + "@" + accounts.s.website
-```
+### Choose where the result goes
 
-because you're trying to add a string and an int!
-
-You can create new dataframes with these transformations:
+Use `transform` to produce a frame with a different shape. Bind the expression to `Contact.email`
+with `.to()`. The `uid` column carries over because both shapes declare it.
 
 ```python
 class Contact(cb.Shape):
@@ -79,195 +87,116 @@ class Contact(cb.Shape):
     email = cb.dimension(str)
 
 
-accounts.transform(Contact, email_address.to(Contact.email))
+contacts = accounts.transform(Contact, email.to(Contact.email))
+assert_type(contacts, cb.DataFrame[Contact])
+assert contacts[Contact.email].to_list() == ["ada@example.org", "lin@example.com"]
 ```
 
-but it will catch you if you don't put it an appropriate column for the new shape:
+The destination matters. Passing `email` directly to `transform` would still target `Account.name`.
+Using `email.to(Contact.uid)` would put a string in an integer column. ty catches both mistakes.
+
+To keep the original columns, use `with_columns`. An expression can update its source column or
+introduce a new name with `.alias()`.
 
 ```python
-# (1) Expected `Expr[Account, Contact, Any]`, found `Expr[Account, Account, str]`
-accounts.transform(Contact, email_address)
-# (2) Argument to bound method `Expr.to` is incorrect: Expected `BoundDimension[Contact, str]`, found `BoundDimension[Contact, int]`
-accounts.transform(Contact, email_address.to(Contact.uid))
+lowercase = accounts.with_columns(Account.name.str.to_lowercase())
+assert lowercase[Account.name].to_list() == ["ada", "lin"]
+
+extended = accounts.with_columns(email.alias("email"))
+assert_type(extended[extended.s.email].to_list(), list[str])
 ```
 
-since for (1) email address is still based off `Account.name`, and we haven't assigned it to something valid for
-`Contact`, and for (2) we can't assign a `str` to `Contact.uid`, which has to be an int.
-
-You can also update columns in the same shape:
+An operation that changes the value type can also discard the destination. For example,
+`Account.uid.cast_out(str)` produces text. Give that text a new column or use `.to()` to select
+a compatible destination.
 
 ```python
-accounts.with_columns(accounts.s.name.str.to_lowercase())
+labels = accounts.with_columns(Account.uid.cast_out(str).alias("label"))
+assert labels[labels.s.label].to_list() == ["1", "2"]
 ```
 
-which will have lowercased names, or you can add a column to a shape:
+### Filter and join frames
+
+A filter needs a Boolean expression whose input columns exist in the frame. The `email` column
+belongs to `Contact`, so you can filter `contacts` by email domain. To retrieve the original
+usernames as well, join the matching contacts back to `accounts`.
 
 ```python
-accounts_with_emails = accounts.with_columns(
-    (accounts.s.name.str.to_lowercase() + "@" + accounts.s.website).alias("email")
-)
-# It tracks your added column name and reveals the correct type:
-reveal_type(accounts_with_emails.s.email)  # Revealed type is `BoundDimension[..., str]`
+selected = contacts.filter(Contact.email.str.ends_with("@example.org"))
+joined = accounts.join(selected, Account.uid.on(Contact.uid))
+
+names = joined[joined.s.name].to_list()
+addresses = joined[joined.s.email].to_list()
+assert_type(names, list[str])
+assert_type(addresses, list[str])
+assert list(zip(names, addresses, strict=True)) == [("Ada", "ada@example.org")]
 ```
 
-If you change type, it won't be assignable to the same column:
-
-```python
-# `.uid.cast_out(str)` can't be left in `.uid` if cast to a str
-# Argument to bound method `DataFrame.with_columns` is incorrect:
-#  Expected `Expr[Account, Account, _] | BoundSeries[Account, _]`, found `Expr[Account, Never, str]`
-accounts.with_columns(accounts.s.uid.cast_out(str))
-```
-
-so you have to assign it using `.to` to one that makes sense:
-
-```python
-# This works fine, because `str`s make sense for `.name`
-accounts.with_columns(accounts.s.uid.cast_out(str).to(accounts.s.name))
-```
-
-Need to filter out only interesting rows? No problem:
-
-```python
-# Note: `accounts.s.website == "interesting.com"` has type `Expr[Account, _, bool]`
-accounts.filter(accounts.s.website == "interesting.com")
-```
-
-and it catches it if your filter makes no sense:
-
-```python
-# Argument to bound method `DataFrame.filter` is incorrect: Expected `Expr[Account, _, bool]`, found `Expr[Account, _, str]`
-accounts.filter(accounts.s.website + "interesting.com")
-# Argument to bound method `DataFrame.filter` is incorrect: Expected `Expr[Account, _, bool]`, found `Expr[Contact, _, bool]`
-accounts.filter(contacts.s.email.str.ends_with("interesting.com"))
-```
-
-The first isn't a boolean expression to filter on (just a `str`), and the second tries to filter on a column of a
-different shape we don't have.
-
-It even tracks combined shapes when you join data together!
-
-```python
-full_data = accounts.join(contacts, accounts.s.uid.on(contacts.s.uid))  # type: cb.DataFrame[Accounts & Contacts]
-```
-
-And when you get extract data back into Python types, it knows what it should be:
-
-```python
-full_data[full_data.s.email].to_list()  # type: list[str]
-full_data[full_data.s.uid].to_list()  # type: list[int]
-
-combined_ages = datetime.timedelta()
-for row in full_data.iter_rows():
-    combined_ages += row[full_data.s.account_age]  # type: datetime.timedelta
-```
-
-[See full example](#full-example)
-
-As much of the above is statically enforced as is possible, giving much greater guarantees for
-dataframe code. Where static enforcement is not possible, dynamic enforcement is used to ensure
-the static types are always correct
+After the join, `joined.s` exposes columns from both shapes. This also works when a function
+receives a frame whose combined shape has no explicit class name.
 
 ## FAQs
 
-### Why do you need static checking of dataframes?
+### Why do you need static checking of DataFrames?
 
-Dataframe code can be difficult to maintain, as the shape is often quite implicit. Columns can be added and removed
-ad-hoc, with different sections of code having different expectations, and no way to enforce consistency statically
+A function that takes `cb.DataFrame[Account]` tells callers which columns it expects.
+If you rename a dimension, a type checker can point to expressions that still use its old name,
+even in code paths your tests did not run.
 
-### Why not use Pandera/other dynamic dataframe checking?
+### Why not use Pandera/other dynamic DataFrame checking?
 
-Existing tools, like Pandera, do provide dynamic verification of dataframe shapes. Whilst this can be good, it bites you
-at runtime which is well after a problem should be caught. It also doesn't provide any tooling benefit: types guide
-development by enabling autocomplete and the language server to direct you to what should and shouldn't work
-interactively. This hasn't been the direction the dataframes community has headed since it's data science focused, where
-the shapes are much more ad-hoc and transient, but fits well for code that is already well structured for dataclasses,
-like application level code
-
-Simply, without static checking:
-
-* there's no enforcement around dataframe expressions, only the shapes
-* there's no enforcement going between dataframe and non-dataframe code
-* you have to write enough tests to cover all the cases, since the shape enforcement requires the code to be run (such
-  as in a test)
-* your tooling doesn't help guide you as you develop
+Static checks and runtime validation answer different questions. A type checker can tell you that
+`Account.uid` is an integer column. To verify that every ID in a new file is unique, check the actual data.
+You can combine Colbound with runtime validation at the point where data enters your application.
 
 ### Why not just write code that uses dataclasses?
 
-* Pure Python dataclass code isn't particularly performant, so isn't fast with large amounts of data
-* Dataframes provide a whole algebra to deal with a lot of common transformations: joins, aggregations, pivots, etc.
-  that you get for free
+A dataclass is a good fit for one record. A shape describes an entire table and lets you use typed
+expressions for operations such as joins and aggregations. You can still iterate over rows when you need
+individual Python values.
 
 ### Why not write code in a faster statically typed language?
 
-* If you have an existing codebase in Python, converting some parts to use Polars requires little activation energy;
-  existing logic can play with it well enough
-* Dataframes in Python are pretty fast, and Python can act as a quick-to-develop-in glue language for the underlying
-  efficient logic
-* Dataframes might be the right solution regardless: they provide more than just speed—they provide the right algebraic
-  primitives for aggregating, combining, and transforming data
+If your application already uses Python and Polars, you can introduce shapes at a single function boundary
+and keep the rest of the application unchanged. Colbound passes the underlying operations to Polars.
 
 ### Why Polars?
 
-Static typing only works if the underlying data's shape is immutable, otherwise the type would no longer match the
-shape. Operations on the shape creating new shapes is the way to go, rather than mutating types/shapes in place, and
-this is the approach that Polars is designed for. This allows us to make the library a light layer on top of Polars,
-rather than a significant implementation in its own right
+Polars expressions describe a computation before it runs. Colbound tracks the input columns, destination,
+and value type as you compose expressions. The same approach works for eager and lazy frames.
 
 ### How is this meant to work for data science where shapes are so ad-hoc?
 
-In short, it's not: if Polars DataFrames are `dict`s, then Colbound's are `TypedDict`s. If you have messy shapes, you
-don't need this, and you should stay in Polars (just like you should use `dict`s for variable keys). It's easy to go
-back and forth between Colbound and Polars since it's a simple wrapper, so if you have some flexibly shaped code and
-some that's more rigidly shaped, use Colbound and direct Polars appropriately and don't be scared of half-and-halfing it
+Use Polars directly while exploring data with changing columns. Once a schema becomes stable, wrap the frame
+with `cb.DataFrame(MyShape, polars_frame)`. Use `frame.dataframe` to work with the underlying Polars frame again.
 
-### Why Ty?
+### Why ty?
 
-Ty supports intersection types that makes writing joins a lot less involved, it can construct the joint shape on the fly
-for you. If other type checkers start supporting this then there's no fundamental reason it can't work with them too.
+ty supports intersection types. For example, after joining accounts with contacts, ty can infer that the
+result has the columns of both `Account` and `Contact`. You can access those columns through `joined.s`
+without defining a third shape.
 
 ## Full example
 
+Which contacts still need to provide a mailing address? Build a contact list from account records and
+join it to an address book by phone number. A left join keeps contacts whose numbers are missing from
+the address book. Filter on the missing street before extracting email addresses.
+
 ```python
+from typing import assert_type
+
 import colbound as cb
 
 
 class Account(cb.Shape):
     name = cb.dimension(str)
-    website = cb.dimension(str)
-    account_age = cb.dimension(cb.UINT_8)
+    domain = cb.dimension(str)
     phone = cb.dimension(str)
 
 
 class Contact(cb.Shape):
     email = cb.dimension(str)
-    known_since = cb.dimension(cb.UINT_16)
     phone = cb.dimension(str)
-
-
-# Let's say I have some account data
-accounts = cb.DataFrame(Account, ...)
-# Maybe a year has gone past
-accounts.with_columns(
-    # This is type checked so the `+` operator must be on a number, and the used and produced
-    # dimensions must all be in `Account`
-    accounts.s.account_age + 1
-)
-
-# Let's create contacts out of the name and the website
-contacts = accounts.transform(
-    Contact,
-    # This operation must only use dimensions that are available in `Account`, and must end up at
-    # a `Contact` dimension. All expression types are also checked to be `str`. All static checks
-    (accounts.s.name.str.to_lowercase() + "@" + accounts.s.website).to(Contact.email),
-    # Similar to the above, except with `int`s
-    (cb.lit(2026) - accounts.s.account_age).to(Contact.known_since),
-    # `phone` is in both shapes so we can leave it alone
-)
-
-emails = contacts[Contact.email].to_list()
-reveal_type(emails)  # list[str], Contact.known_since would reveal to `list[int]`
-print("All emails found:", emails)
 
 
 class PhoneAddress(cb.Shape):
@@ -275,22 +204,38 @@ class PhoneAddress(cb.Shape):
     street = cb.dimension(str)
 
 
-# We have some data about the street addresses of phone lines
-phone_addresses = cb.DataFrame(PhoneAddress, ...)
+accounts = cb.DataFrame(
+    Account,
+    (
+        Account.name.set_all(["Ada", "Lin"]),
+        Account.domain.set_all(["example.org", "example.com"]),
+        Account.phone.set_all(["0101", "0102"]),
+    ),
+)
+contacts = accounts.transform(
+    Contact,
+    (Account.name.str.to_lowercase() + "@" + Account.domain).to(Contact.email),
+)
 
-# Now lets join our contacts with the phone address data to work out what home addresses we already know
-full_details = contacts.join(phone_addresses, contacts.s.phone.on(phone_addresses.s.number))
-reveal_type(full_details)  # cb.DataFrame[Contact & PhoneAddress]
+address_book = cb.DataFrame(
+    PhoneAddress,
+    (
+        PhoneAddress.number.set_all(["0101"]),
+        PhoneAddress.street.set_all(["12 Oak Lane"]),
+    ),
+)
 
-reveal_type(full_details.s.street.is_null())  # Expr[PhoneAddress, _, bool]
+details = contacts.join(address_book, Contact.phone.on(PhoneAddress.number), how="left")
+missing = details.filter(details.s.street.is_null())
+emails = missing[missing.s.email].to_list()
 
-# We still need to ask some of our friends for their home address so we can send out RSVPs
-still_need_to_ask_for_address = full_details.filter(full_details.s.street.is_null())[full_details.s.email]
-reveal_type(still_need_to_ask_for_address)  # cb.Series[str]
-
-# Send out an email asking if they can let us know where to send the RSVPs
-send_email(still_need_to_ask_for_address.to_list(), "Send me your mailing address for birthday RSVPs!")
+assert_type(emails, list[str])
+assert emails == ["lin@example.com"]
+print(emails)
 ```
+
+Only Lin's number is missing from the address book. An inner join would have dropped that row before
+the filter could find it.
 
 More examples are available in the [test suite](https://github.com/cubelitblade/colbound/tree/main/tests).
 
@@ -298,8 +243,7 @@ More examples are available in the [test suite](https://github.com/cubelitblade/
 
 Colbound is based on [Typol v0.0.10](https://github.com/pdtpartners/typol/tree/v0.0.10), developed by PDT Partners.
 The [DataFrame compatibility tests](https://github.com/cubelitblade/colbound/blob/main/tests/polars/test_df.py)
-were adapted from
-[Polars](https://github.com/pola-rs/polars).
+were adapted from [Polars](https://github.com/pola-rs/polars).
 
 ## License
 
