@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import re
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from io import StringIO
 from itertools import chain
 from typing import (
     IO,
@@ -529,6 +530,9 @@ class DataFrame(Generic[_S_co]):
                 ),
             )
         if mappings is None:
+            # Polars consumes StringIO, so give both reads the same bytes from the current position.
+            if isinstance(source, StringIO):
+                source = source.read().encode("utf-8")
             # Match headers and dimension names using only lowercase letters and digits.
             headers_only = pl.read_csv(source, infer_schema_length=0, skip_rows=skip_rows, n_rows=0)
             columns = {re.sub(r"[\W_]", "", h).lower(): h for h in headers_only.columns}

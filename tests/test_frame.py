@@ -1,4 +1,5 @@
 from enum import Enum
+from io import StringIO
 from typing import TYPE_CHECKING, Final, Literal, assert_type
 
 import pytest
@@ -33,6 +34,15 @@ _PEOPLE: Final = (
     cb.Entry.of(Person.name.set("Douglas"), Person.age.set(42)),
     cb.Entry.of(Person.name.set("William"), Person.age.set(80)),
 )
+
+
+@pytest.mark.parametrize("prefix", ["", "ignore this line\n"])
+def test_read_csv_matches_headers_from_string_io(prefix: str) -> None:
+    source = StringIO(prefix + "Name,Age\nDouglas,42\n")
+    source.seek(len(prefix))
+    frame = cb.read_csv(Person, source)
+    assert_type(frame, cb.DataFrame[Person])
+    assert frame.to_dicts() == [{"name": "Douglas", "age": 42}]
 
 
 @data_and_lazy
